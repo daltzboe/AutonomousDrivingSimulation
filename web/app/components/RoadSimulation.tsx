@@ -618,8 +618,13 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       if (runningRef.current && !current.crashed && current.distance < ROUTE_LENGTH) {
         current.elapsed += dt;
         const egoLane = Math.round(current.lane);
+        // During a lane change, the vehicle still occupies part of BOTH lanes.
+        // Keep hazards in the source and destination lanes in view until the
+        // maneuver is complete; otherwise rounding the lane position can hide
+        // a hazard while the car is still physically alongside it.
+        const occupiedLanes = new Set([egoLane, Math.round(current.laneTarget)]);
         const aheadHazard = hazards
-          .filter(h => h.lane === egoLane && h.s >= current.distance)
+          .filter(h => occupiedLanes.has(h.lane) && h.s >= current.distance)
           .sort((a, b) => a.s - b.s)[0];
         // Treat a vehicle as occupying our path while it is in our lane
         // OR actively merging into it. This catches cut-ins before the lane
@@ -715,9 +720,12 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
           if (bestLane !== undefined) {
             desiredLane = bestLane.lane;
           } else if (needsObstacleAvoidance) {
+            // If neither adjacent lane is safe, prioritize a controlled stop
+            // well before the obstacle. The conservative deceleration target
+            // begins slowing earlier than the normal car-following controller.
             brake = true;
-            const usableStoppingDistance = Math.max(0, obstacleGap - 9);
-            targetSpeed = Math.min(targetSpeed, Math.sqrt(2 * 4.6 * usableStoppingDistance));
+            const usableStoppingDistance = Math.max(0, obstacleGap - 18);
+            targetSpeed = Math.min(targetSpeed, Math.sqrt(2 * 3.2 * usableStoppingDistance));
           } else if (sameLaneTraffic) {
             brake = true;
             targetSpeed = Math.min(targetSpeed, Math.max(0, sameLaneTraffic.speed - 1));
