@@ -651,16 +651,29 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         // the space ahead and behind, rear-car closing speed, and hazards.
         const laneIsSafe = (lane: number, requiredFrontGap: number) => {
           if (lane < 2 || lane > 3 || lane === egoLane) return false;
-          const vehicles = current.traffic.filter(c => c.lane === lane);
-          const front = vehicles.filter(c => c.s >= current.distance).sort((a, b) => a.s - b.s)[0];
-          const rear = vehicles.filter(c => c.s < current.distance).sort((a, b) => b.s - a.s)[0];
+          // A car occupies its current lane and its reserved target lane until
+          // its merge is complete. Evaluate both directions using time-gap
+          // buffers, not a small fixed distance that a fast rear car can erase.
+          const vehicles = current.traffic.filter(c =>
+            Math.round(c.lane) === lane ||
+            (c.laneTarget !== undefined && Math.round(c.laneTarget) === lane));
+          const front = vehicles.filter(c => c.s >= current.distance)
+            .sort((a, b) => a.s - b.s)[0];
+          const rear = vehicles.filter(c => c.s < current.distance)
+            .sort((a, b) => b.s - a.s)[0];
           const frontGap = front ? front.s - current.distance : Infinity;
           const rearGap = rear ? current.distance - rear.s : Infinity;
           const rearClosingSpeed = rear ? Math.max(0, rear.speed - current.speed) : 0;
-          const rearSafeGap = Math.max(16, 12 + rearClosingSpeed * 1.4);
+          const frontClosingSpeed = front ? Math.max(0, current.speed - front.speed) : 0;
+          const frontSafeGap = Math.max(requiredFrontGap, 32 + frontClosingSpeed * 2.4, current.speed * 2.0);
+          const rearSafeGap = Math.max(55, 30 + rearClosingSpeed * 2.8, rear ? rear.speed * 2.2 : 0);
+          const anotherMerge = vehicles.some(c =>
+            c.laneTarget !== undefined && Math.round(c.laneTarget) === lane &&
+            Math.abs(c.lane - c.laneTarget) > 0.08);
           const laneHasHazard = hazards.some(h => h.lane === lane &&
-            h.s > current.distance - 10 && h.s - current.distance < Math.max(95, current.speed * 3.2));
-          return !laneHasHazard && frontGap > requiredFrontGap && rearGap > rearSafeGap;
+            h.s > current.distance - 15 && h.s - current.distance < Math.max(120, current.speed * 4));
+          return !laneHasHazard && !anotherMerge &&
+            frontGap > frontSafeGap && rearGap > rearSafeGap;
         };
 
         const obstacleGap = aheadHazard ? aheadHazard.s - current.distance : Infinity;
@@ -677,9 +690,9 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         // trying to merge around it as traffic gaps fluctuate.
         const waitingBehindRedLight = signalIsRed &&
           upcomingSignal!.s - current.distance < 95;
-        const stoppedVehicleAhead = sameLaneTraffic !== undefined &&
-          sameLaneTraffic.speed < 1.8 && carGap < 75;
-        const shouldQueueInLane = waitingBehindRedLight || stoppedVehicleAhead;
+        // A stopped car is not automatically a queue: it may be stranded
+        // behind a road hazard. Only a red-light queue suppresses overtaking.
+        const shouldQueueInLane = waitingBehindRedLight;
         // Complete an initiated lane change before evaluating another one.
         const laneChangeInProgress = Math.abs(current.lane - current.laneTarget) > 0.12;
 
@@ -895,14 +908,19 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
           // Treat the ego vehicle as a real lead vehicle for traffic behind it.
           // This is critical when the ego stops at a red light: following cars
           // must brake and queue instead of driving into the rear bumper.
-          if (direction > 0 && car.lane >= 2 && Math.abs(car.lane - current.lane) < 0.42 && car.s < current.distance) {
-            const egoGap = current.distance - car.s - 24;
-            const egoFollowSpeed = Math.sqrt(Math.max(0, 2 * 5.2 * Math.max(0, egoGap)));
-            trafficTarget = Math.min(
-              trafficTarget,
-              egoFollowSpeed,
-              current.speed + Math.max(0, egoGap - 8) * 0.08,
-            );
+          if (direction > 0 && car.lane >= 2 && car.s < current.distance &&
+            (Math.abs(car.lane - current.lane) < 0.72 ||
+             Math.abs(car.lane - current.laneTarget) < 0.72)) {
+            // Yield to the ego vehicle's current OR intended lane. This makes
+            // rear traffic anticipate a merge instead of accelerating into its
+            // blind spot and striking the ego car during the lane change.
+            const egoGap = current.distance - car.s - 26;
+            const egoClosingSpeed = Math.max(0, car.speed - current.speed);
+            const egoSafeGap = Math.max(52, 30 + egoClosingSpeed * 2.6, car.speed * 2.1);
+            const usableEgoGap = Math.max(0, egoGap - egoClosingSpeed * 1.1);
+            const egoFollowSpeed = Math.sqrt(Math.max(0, 2 * 5.2 * usableEgoGap));
+            const timeGapSpeed = current.speed + Math.max(0, egoGap - egoSafeGap) * 0.22;
+            trafficTarget = Math.min(trafficTarget, egoFollowSpeed, timeGapSpeed);
           }
           car.speed += clamp(trafficTarget - car.speed, -8 * dt, 4.5 * dt);
           car.s += direction * car.speed * dt;
