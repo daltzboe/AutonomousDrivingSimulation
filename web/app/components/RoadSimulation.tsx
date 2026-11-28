@@ -33,6 +33,9 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
   telemetryRef.current = onTelemetry;
   runningRef.current = running;
   const [hud, setHud] = useState({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE" as DrivingMode, status: "READY AT START" });
+  const [viewMode, setViewMode] = useState<"top" | "driver">("top");
+  const viewModeRef = useRef<"top" | "driver">("top");
+  viewModeRef.current = viewMode;
 
   useEffect(() => {
     stateRef.current = { distance: 0, speed: 0, elapsed: 0, lane: 2, laneTarget: 2, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, crashed: false, traffic: [] };
@@ -189,6 +192,103 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       const current = stateRef.current;
 
       ctx.clearRect(0, 0, width, height);
+
+      if (viewModeRef.current === "driver") {
+        // Forward-facing road camera. This is a separate perspective rendering,
+        // not a cockpit overlay on top of the top-down scene.
+        const horizon = height * 0.30;
+        const vanishingX = width * 0.5;
+        const roadNear = width * 0.94;
+        const roadFar = width * 0.12;
+        const roadBottom = height * 1.08;
+        const sky = ctx.createLinearGradient(0, 0, 0, horizon);
+        sky.addColorStop(0, "#182b39"); sky.addColorStop(1, "#718477");
+        ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+        ctx.fillStyle = "#344d3d";
+        ctx.beginPath(); ctx.moveTo(0, horizon * 0.88);
+        ctx.quadraticCurveTo(width * 0.2, horizon * 0.55, width * 0.42, horizon);
+        ctx.quadraticCurveTo(width * 0.72, horizon * 0.62, width, horizon * 0.86);
+        ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+        const roadPath = (inset: number) => {
+          const half = roadFar * 0.5 + (roadNear * 0.5 - roadFar * 0.5) * inset;
+          return { left: vanishingX - half, right: vanishingX + half };
+        };
+        const top = roadPath(0), bottom = roadPath(1);
+        ctx.fillStyle = "#303941"; ctx.beginPath();
+        ctx.moveTo(top.left, horizon); ctx.lineTo(top.right, horizon);
+        ctx.lineTo(bottom.right, roadBottom); ctx.lineTo(bottom.left, roadBottom);
+        ctx.closePath(); ctx.fill();
+        // Shoulder bands and bright edge lines.
+        for (const side of [-1, 1]) {
+          ctx.strokeStyle = "#d9c46e"; ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(vanishingX + side * roadFar * 0.5, horizon);
+          ctx.lineTo(vanishingX + side * roadNear * 0.5, roadBottom); ctx.stroke();
+        }
+        // Perspective lane markings for the two lanes in our direction.
+        for (let lane = 1; lane < 4; lane++) {
+          const offset = (lane - 2) * roadFar / 4;
+          const nearOffset = (lane - 2) * roadNear / 4;
+          ctx.strokeStyle = lane === 2 ? "#efcf69" : "rgba(238,243,245,0.8)";
+          ctx.lineWidth = lane === 2 ? 3 : 2;
+          ctx.setLineDash(lane === 2 ? [] : [18, 16]);
+          ctx.beginPath();
+          ctx.moveTo(vanishingX + offset, horizon);
+          ctx.lineTo(vanishingX + nearOffset, roadBottom); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        // World distance projects non-linearly toward the horizon.
+        const project = (distanceAhead: number) => {
+          const depth = clamp(1 - distanceAhead / 430, 0, 1);
+          const perspective = depth * depth;
+          return { y: horizon + (roadBottom - horizon) * perspective, scale: 0.12 + perspective * 0.95, perspective };
+        };
+        for (const car of current.traffic) {
+          const ahead = car.s - current.distance;
+          if (ahead < -35 || ahead > 430) continue;
+          const p = project(ahead);
+          const laneOffset = (car.lane - 1.5) / 2;
+          const roadHalf = roadFar * 0.5 + (roadNear * 0.5 - roadFar * 0.5) * p.perspective;
+          const x = vanishingX + laneOffset * roadHalf * 0.72;
+          const w = Math.max(5, lanePx * 0.42 * p.scale);
+          const h = w * 1.65;
+          ctx.fillStyle = "rgba(0,0,0,0.32)";
+          ctx.beginPath(); ctx.ellipse(x, p.y + h * 0.42, w * 0.62, h * 0.18, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = car.color; ctx.beginPath();
+          ctx.moveTo(x - w * 0.42, p.y + h * 0.48); ctx.lineTo(x - w * 0.34, p.y - h * 0.38);
+          ctx.quadraticCurveTo(x, p.y - h * 0.58, x + w * 0.34, p.y - h * 0.38);
+          ctx.lineTo(x + w * 0.42, p.y + h * 0.48); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#263e4e"; ctx.fillRect(x - w * 0.27, p.y - h * 0.22, w * 0.54, h * 0.30);
+        }
+        for (const hazard of hazards) {
+          const ahead = hazard.s - current.distance;
+          if (ahead < 0 || ahead > 430) continue;
+          const p = project(ahead);
+          const laneOffset = (hazard.lane - 1.5) / 2;
+          const roadHalf = roadFar * 0.5 + (roadNear * 0.5 - roadFar * 0.5) * p.perspective;
+          const x = vanishingX + laneOffset * roadHalf * 0.72;
+          const size = Math.max(3, 15 * p.scale);
+          ctx.fillStyle = hazard.kind === "cone" ? "#f5a14e" : "#e46b4c";
+          ctx.beginPath();
+          if (hazard.kind === "cone") { ctx.moveTo(x, p.y - size); ctx.lineTo(x - size * 0.65, p.y + size * 0.6); ctx.lineTo(x + size * 0.65, p.y + size * 0.6); }
+          else { ctx.rect(x - size, p.y - size * 0.45, size * 2, size * 0.9); }
+          ctx.closePath(); ctx.fill();
+        }
+        // A subtle lower windshield edge anchors the driver's point of view
+        // without drawing a fake dashboard or steering wheel.
+        const lower = ctx.createLinearGradient(0, height * 0.88, 0, height);
+        lower.addColorStop(0, "rgba(5,12,18,0)"); lower.addColorStop(1, "rgba(5,12,18,0.72)");
+        ctx.fillStyle = lower; ctx.fillRect(0, height * 0.88, width, height * 0.12);
+        ctx.fillStyle = "#e6edf2"; ctx.font = "11px monospace"; ctx.textAlign = "left";
+        ctx.fillText("DRIVER CAMERA · FORWARD VIEW", 16, 24);
+        ctx.fillText("SPEED " + Math.round(current.speed * 2.236936) + " MPH", 16, 42);
+        if (current.crashed) {
+          ctx.fillStyle = "#8c252dcc"; ctx.fillRect(width * 0.2, height * 0.42, width * 0.6, 48);
+          ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 16px sans-serif";
+          ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE", width / 2, height * 0.42 + 29);
+        }
+        return;
+      }
 
       // Layered roadside environment: a soft horizon glow, varied grass,
       // and world-anchored trees give the road a stronger sense of scale.
@@ -401,102 +501,8 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         drawCar(x, y, lanePx * 0.48, 42, car.color, false, car.lane < 2);
       }
 
-      // First-person cockpit: the road is now viewed through a windshield,
-      // with a compact dashboard, side mirrors, A-pillars and a steering wheel.
-      // The wheel turns subtly with the vehicle's lane-centering correction.
-      const cockpitTop = height * 0.79;
-      const steeringAngle = clamp((current.laneTarget - current.lane) * 0.72, -0.42, 0.42);
-      const cockpitShade = ctx.createLinearGradient(0, cockpitTop - 18, 0, height);
-      cockpitShade.addColorStop(0, "rgba(5, 11, 17, 0)");
-      cockpitShade.addColorStop(0.18, "rgba(5, 11, 17, 0.82)");
-      cockpitShade.addColorStop(1, "#080e14");
-      ctx.fillStyle = cockpitShade;
-      ctx.fillRect(0, cockpitTop - 18, width, height - cockpitTop + 18);
-
-      // Windshield frame and side pillars.
-      ctx.fillStyle = "#101a22";
-      ctx.beginPath();
-      ctx.moveTo(0, 0); ctx.lineTo(width * 0.055, 0);
-      ctx.lineTo(width * 0.19, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(width, 0); ctx.lineTo(width * 0.945, 0);
-      ctx.lineTo(width * 0.81, height); ctx.lineTo(width, height); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "rgba(160, 190, 208, 0.28)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(width * 0.055, 0); ctx.lineTo(width * 0.19, height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(width * 0.945, 0); ctx.lineTo(width * 0.81, height); ctx.stroke();
-
-      // Exterior mirrors sit just inside the windshield pillars.
-      for (const side of [-1, 1]) {
-        const mx = side < 0 ? width * 0.105 : width * 0.895;
-        const my = height * 0.48;
-        ctx.fillStyle = "#080f16"; ctx.beginPath();
-        ctx.roundRect(mx - 24, my - 13, 48, 26, 9); ctx.fill();
-        const mirror = ctx.createLinearGradient(mx - 18, my - 9, mx + 18, my + 9);
-        mirror.addColorStop(0, "#49616b"); mirror.addColorStop(1, "#172c38");
-        ctx.fillStyle = mirror; ctx.beginPath();
-        ctx.roundRect(mx - 19, my - 9, 38, 18, 6); ctx.fill();
-        ctx.strokeStyle = "rgba(205, 230, 239, 0.38)"; ctx.lineWidth = 1; ctx.stroke();
-      }
-
-      // Dashboard rises from the bottom edge, leaving the road and traffic visible.
-      ctx.fillStyle = "#111b24";
-      ctx.beginPath();
-      ctx.moveTo(0, height * 0.91);
-      ctx.quadraticCurveTo(width * 0.5, height * 0.75, width, height * 0.91);
-      ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = "rgba(137, 169, 187, 0.32)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(0, height * 0.91);
-      ctx.quadraticCurveTo(width * 0.5, height * 0.75, width, height * 0.91); ctx.stroke();
-      const dashGlow = ctx.createLinearGradient(0, height * 0.88, 0, height);
-      dashGlow.addColorStop(0, "rgba(59, 155, 224, 0.13)"); dashGlow.addColorStop(1, "rgba(59, 155, 224, 0)");
-      ctx.fillStyle = dashGlow; ctx.fillRect(0, height * 0.86, width, height * 0.14);
-
-      // Steering wheel with a restrained blue instrument accent.
-      const wheelX = width * 0.5;
-      const wheelY = height * 0.94;
-      const wheelRadius = Math.min(width * 0.145, height * 0.19);
-      ctx.save(); ctx.translate(wheelX, wheelY); ctx.rotate(steeringAngle);
-      ctx.shadowColor = "#000"; ctx.shadowBlur = 12;
-      ctx.strokeStyle = "#080d12"; ctx.lineWidth = Math.max(13, wheelRadius * 0.16);
-      ctx.beginPath(); ctx.arc(0, 0, wheelRadius, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
-      ctx.shadowBlur = 0; ctx.strokeStyle = "#52616b"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, wheelRadius, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
-      ctx.fillStyle = "#1b2933"; ctx.beginPath();
-      ctx.moveTo(-wheelRadius * 0.83, -wheelRadius * 0.38);
-      ctx.lineTo(-wheelRadius * 0.19, wheelRadius * 0.12);
-      ctx.lineTo(-wheelRadius * 0.12, wheelRadius * 0.58);
-      ctx.lineTo(-wheelRadius * 0.34, wheelRadius * 0.58);
-      ctx.lineTo(-wheelRadius * 0.55, wheelRadius * 0.18);
-      ctx.closePath(); ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(wheelRadius * 0.83, -wheelRadius * 0.38);
-      ctx.lineTo(wheelRadius * 0.19, wheelRadius * 0.12);
-      ctx.lineTo(wheelRadius * 0.12, wheelRadius * 0.58);
-      ctx.lineTo(wheelRadius * 0.34, wheelRadius * 0.58);
-      ctx.lineTo(wheelRadius * 0.55, wheelRadius * 0.18);
-      ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#263743"; ctx.beginPath(); ctx.arc(0, 0, wheelRadius * 0.27, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "rgba(110, 190, 235, 0.65)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, wheelRadius * 0.27, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-
-      // Instrument cluster: speed and driving mode update with the simulation.
-      ctx.fillStyle = "#080f15"; ctx.beginPath();
-      ctx.roundRect(width * 0.07, height * 0.91, width * 0.22, height * 0.075, 10); ctx.fill();
-      ctx.strokeStyle = "rgba(91, 171, 218, 0.45)"; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = "#8da6b5"; ctx.font = "10px monospace"; ctx.textAlign = "left";
-      ctx.fillText("VEHICLE SPEED", width * 0.09, height * 0.935);
-      ctx.fillStyle = "#d9f1ff"; ctx.font = "700 22px monospace";
-      ctx.fillText(Math.round(current.speed * 2.236936) + " MPH", width * 0.09, height * 0.972);
-      ctx.fillStyle = "#080f15"; ctx.beginPath();
-      ctx.roundRect(width * 0.71, height * 0.91, width * 0.22, height * 0.075, 10); ctx.fill();
-      ctx.strokeStyle = "rgba(91, 171, 218, 0.45)"; ctx.stroke();
-      ctx.fillStyle = "#8da6b5"; ctx.font = "10px monospace";
-      ctx.fillText("AUTONOMY MODE", width * 0.73, height * 0.935);
-      ctx.fillStyle = current.mode === "BRAKE" ? "#ffb36c" : "#8ee0b1";
-      ctx.font = "700 14px monospace";
-      ctx.fillText(controller === "intelligent" ? current.mode : "MANUAL / TEST", width * 0.73, height * 0.968);
-
+      const egoX = left + lanePx * (current.lane + 0.5);
+      drawCar(egoX, egoY, lanePx * 0.52, 50, current.crashed ? "#bd4d4d" : "#3b9be0", true);
       // Start marker and distance labels make direction obvious.
       if (current.distance < 85) {
         ctx.fillStyle = "#79d5a6"; ctx.font = "700 12px monospace"; ctx.textAlign = "center";
@@ -890,7 +896,11 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
 
   return (
     <div className="road-sim-wrap">
-      <canvas ref={canvasRef} className="road-sim-canvas" aria-label="Animated four-lane autonomous driving preview. The ego vehicle travels forward from start, traffic flows in both directions, and signal and obstacle behavior is visualized." />
+      <div className="road-view-switch" role="group" aria-label="Simulation camera view">
+        <button type="button" className={viewMode === "top" ? "active" : ""} aria-pressed={viewMode === "top"} onClick={() => setViewMode("top")}>Top view</button>
+        <button type="button" className={viewMode === "driver" ? "active" : ""} aria-pressed={viewMode === "driver"} onClick={() => setViewMode("driver")}>Driver view</button>
+      </div>
+      <canvas ref={canvasRef} className="road-sim-canvas" aria-label={viewMode === "top" ? "Top-down four-lane autonomous driving simulation." : "Forward-facing driver camera perspective of the road."} />
       <div className="road-sim-hud">
         <span className="road-hud-status"><i className={hud.status === "DRIVING" ? "road-hud-dot active" : "road-hud-dot"} />{hud.status}</span>
         <span>{(hud.speed * 2.236936).toFixed(0)} mph</span>
