@@ -55,3 +55,11 @@ button:disabled { cursor: wait; opacity: .62; filter: saturate(.65); }
 .road-sim-canvas{height:clamp(500px,48vw,720px)}
 .road-sim-wrap{box-shadow:inset 0 0 0 1px #2b3d48}
 @media(max-width:700px){.road-sim-canvas{height:clamp(430px,125vw,610px)}}
+
+
+/* Camera selector: keep the top-down simulation as the default view. */
+.road-view-switch{position:absolute;z-index:5;top:12px;right:12px;display:flex;gap:4px;padding:4px;border:1px solid #405365;border-radius:7px;background:rgba(8,17,26,.88);backdrop-filter:blur(8px)}
+.road-view-switch button{border:1px solid transparent;border-radius:4px;padding:7px 10px;background:transparent;color:#9eafbf;font:9px 'DM Mono';letter-spacing:.3px;cursor:pointer}
+.road-view-switch button.active{border-color:#397fb3;background:#17334a;color:#d8edff}
+.road-view-switch button:hover{color:#fff}
+@media(max-width:560px){.road-view-switch{top:8px;right:8px}.road-view-switch button{padding:6px 8px;font-size:8px}}
