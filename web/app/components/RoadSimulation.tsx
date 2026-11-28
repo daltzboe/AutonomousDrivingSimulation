@@ -197,7 +197,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         // Road-level perspective camera: four lanes, roadside depth, traffic,
         // hazards and traffic signals are projected from the same simulation state.
         const horizon = height * 0.27;
-        const centerX = width * 0.5;
+        const centerX = width * 0.5 - ((current.lane - 1.5) / 2) * width * 0.69 * 0.78;
         const roadTopHalf = width * 0.075;
         const roadBottomHalf = width * 0.69;
         const roadBottom = height * 1.12;
@@ -292,6 +292,14 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
           ctx.quadraticCurveTo(x, p.y - h * .58, x + w * .34, p.y - h * .34);
           ctx.lineTo(x + w * .43, p.y + h * .48); ctx.closePath(); ctx.fill();
           ctx.fillStyle = "#192f40"; ctx.fillRect(x - w * .27, p.y - h * .2, w * .54, h * .28);
+          if (ahead < 175 && w > 9) {
+            ctx.strokeStyle = "rgba(88,205,255,.92)"; ctx.lineWidth = Math.max(1, 1.4 * p.scale);
+            ctx.strokeRect(x - w * .62, p.y - h * .62, w * 1.24, h * 1.22);
+            ctx.fillStyle = "rgba(8,25,38,.82)";
+            ctx.fillRect(x - w * .62, p.y - h * .88, Math.max(54, w * 1.24), 13 * p.scale);
+            ctx.fillStyle = "#a9e8ff"; ctx.font = "bold " + Math.max(7, 8 * p.scale) + "px monospace";
+            ctx.textAlign = "left"; ctx.fillText("VEHICLE " + Math.round(ahead) + "m", x - w * .55, p.y - h * .68);
+          }
           ctx.fillStyle = "#fff0bc"; ctx.fillRect(x - w * .32, p.y - h * .43, w * .16, Math.max(1, h * .035));
           ctx.fillRect(x + w * .16, p.y - h * .43, w * .16, Math.max(1, h * .035));
         }
@@ -304,6 +312,14 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
           const size = Math.max(3, 13 * p.scale);
           ctx.fillStyle = "rgba(0,0,0,.28)";
           ctx.beginPath(); ctx.ellipse(x, p.y + size * .45, size * .85, size * .22, 0, 0, Math.PI * 2); ctx.fill();
+          if (ahead < 190 && size > 5) {
+            ctx.strokeStyle = "#ffb36d"; ctx.lineWidth = Math.max(1, 1.5 * p.scale);
+            ctx.strokeRect(x - size * 1.5, p.y - size * 1.4, size * 3, size * 2.5);
+            ctx.fillStyle = "rgba(43,22,12,.88)";
+            ctx.fillRect(x - size * 1.5, p.y - size * 2.15, Math.max(58, size * 3), 13 * p.scale);
+            ctx.fillStyle = "#ffd1a6"; ctx.font = "bold " + Math.max(7, 8 * p.scale) + "px monospace";
+            ctx.textAlign = "left"; ctx.fillText("HAZARD " + Math.round(ahead) + "m", x - size * 1.35, p.y - size * 1.55);
+          }
           if (hazard.kind === "cone") {
             ctx.fillStyle = "#f28b36"; ctx.beginPath();
             ctx.moveTo(x, p.y - size); ctx.lineTo(x - size * .65, p.y + size * .48);
