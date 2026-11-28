@@ -62,7 +62,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       if (scenario === "center") hazards.push({ s: 280, lane: 3, kind: "barrier" }, { s: 780, lane: 2, kind: "cone" }, { s: 1450, lane: 3, kind: "barrier" });
       if (scenario === "edge") hazards.push({ s: 340, lane: 3, kind: "cone" }, { s: 720, lane: 2, kind: "barrier" }, { s: 1320, lane: 2, kind: "cone" });
       if (scenario === "outside") hazards.push({ s: 430, lane: 1, kind: "barrier" }, { s: 850, lane: 0, kind: "cone" }, { s: 1580, lane: 3, kind: "barrier" });
-      if (scenario === "multiple") hazards.push({ s: 260, lane: 3, kind: "barrier" }, { s: 305, lane: 2, kind: "cone" }, { s: 650, lane: 2, kind: "barrier" }, { s: 990, lane: 3, kind: "cone" }, { s: 1390, lane: 2, kind: "barrier" }, { s: 1740, lane: 3, kind: "cone" });
+      if (scenario === "multiple") hazards.push({ s: 360, lane: 2, kind: "barrier" }, { s: 760, lane: 2, kind: "cone" }, { s: 1160, lane: 2, kind: "barrier" }, { s: 1540, lane: 2, kind: "cone" }, { s: 1880, lane: 2, kind: "barrier" });
       signals = [360, 780, 1200, 1640, 1940].map((distance, i) => ({ s: distance, phase: i % 3 === 0 ? "red" : "green" }));
       // Start with a balanced stream of traffic in every lane. Vehicles are
       // staggered longitudinally so the road feels populated without spawning
@@ -665,7 +665,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
 
         const obstacleGap = aheadHazard ? aheadHazard.s - current.distance : Infinity;
         const carGap = sameLaneTraffic ? sameLaneTraffic.s - current.distance : Infinity;
-        const obstacleManeuverDistance = Math.max(72, current.speed * 3.8);
+        const obstacleManeuverDistance = Math.max(125, current.speed * 5.2);
         const needsObstacleAvoidance = obstacleGap < obstacleManeuverDistance;
         const closingSpeedToLead = sameLaneTraffic ? Math.max(0, current.speed - sameLaneTraffic.speed) : 0;
         const leadBrakingDistance = current.speed * 1.25 + (current.speed * current.speed) / (2 * 6.2);
@@ -740,7 +740,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         }
         if (brake && targetSpeed > current.speed) targetSpeed = current.speed;
         current.laneTarget = desiredLane;
-        current.lane += (current.laneTarget - current.lane) * Math.min(1, dt * 1.25);
+        current.lane += (current.laneTarget - current.lane) * Math.min(1, dt * 2.1);
         // Faster, responsive launch after green while preserving smooth braking.
         const acceleration = targetSpeed < current.speed ? 8.2 : 8.0;
         current.speed += clamp(targetSpeed - current.speed, -acceleration * dt, acceleration * dt);
