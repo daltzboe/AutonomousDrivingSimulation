@@ -401,8 +401,102 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         drawCar(x, y, lanePx * 0.48, 42, car.color, false, car.lane < 2);
       }
 
-      const egoX = left + lanePx * (current.lane + 0.5);
-      drawCar(egoX, egoY, lanePx * 0.52, 50, current.crashed ? "#bd4d4d" : "#3b9be0", true);
+      // First-person cockpit: the road is now viewed through a windshield,
+      // with a compact dashboard, side mirrors, A-pillars and a steering wheel.
+      // The wheel turns subtly with the vehicle's lane-centering correction.
+      const cockpitTop = height * 0.79;
+      const steeringAngle = clamp((current.laneTarget - current.lane) * 0.72, -0.42, 0.42);
+      const cockpitShade = ctx.createLinearGradient(0, cockpitTop - 18, 0, height);
+      cockpitShade.addColorStop(0, "rgba(5, 11, 17, 0)");
+      cockpitShade.addColorStop(0.18, "rgba(5, 11, 17, 0.82)");
+      cockpitShade.addColorStop(1, "#080e14");
+      ctx.fillStyle = cockpitShade;
+      ctx.fillRect(0, cockpitTop - 18, width, height - cockpitTop + 18);
+
+      // Windshield frame and side pillars.
+      ctx.fillStyle = "#101a22";
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(width * 0.055, 0);
+      ctx.lineTo(width * 0.19, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(width, 0); ctx.lineTo(width * 0.945, 0);
+      ctx.lineTo(width * 0.81, height); ctx.lineTo(width, height); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(160, 190, 208, 0.28)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(width * 0.055, 0); ctx.lineTo(width * 0.19, height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(width * 0.945, 0); ctx.lineTo(width * 0.81, height); ctx.stroke();
+
+      // Exterior mirrors sit just inside the windshield pillars.
+      for (const side of [-1, 1]) {
+        const mx = side < 0 ? width * 0.105 : width * 0.895;
+        const my = height * 0.48;
+        ctx.fillStyle = "#080f16"; ctx.beginPath();
+        ctx.roundRect(mx - 24, my - 13, 48, 26, 9); ctx.fill();
+        const mirror = ctx.createLinearGradient(mx - 18, my - 9, mx + 18, my + 9);
+        mirror.addColorStop(0, "#49616b"); mirror.addColorStop(1, "#172c38");
+        ctx.fillStyle = mirror; ctx.beginPath();
+        ctx.roundRect(mx - 19, my - 9, 38, 18, 6); ctx.fill();
+        ctx.strokeStyle = "rgba(205, 230, 239, 0.38)"; ctx.lineWidth = 1; ctx.stroke();
+      }
+
+      // Dashboard rises from the bottom edge, leaving the road and traffic visible.
+      ctx.fillStyle = "#111b24";
+      ctx.beginPath();
+      ctx.moveTo(0, height * 0.91);
+      ctx.quadraticCurveTo(width * 0.5, height * 0.75, width, height * 0.91);
+      ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = "rgba(137, 169, 187, 0.32)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, height * 0.91);
+      ctx.quadraticCurveTo(width * 0.5, height * 0.75, width, height * 0.91); ctx.stroke();
+      const dashGlow = ctx.createLinearGradient(0, height * 0.88, 0, height);
+      dashGlow.addColorStop(0, "rgba(59, 155, 224, 0.13)"); dashGlow.addColorStop(1, "rgba(59, 155, 224, 0)");
+      ctx.fillStyle = dashGlow; ctx.fillRect(0, height * 0.86, width, height * 0.14);
+
+      // Steering wheel with a restrained blue instrument accent.
+      const wheelX = width * 0.5;
+      const wheelY = height * 0.94;
+      const wheelRadius = Math.min(width * 0.145, height * 0.19);
+      ctx.save(); ctx.translate(wheelX, wheelY); ctx.rotate(steeringAngle);
+      ctx.shadowColor = "#000"; ctx.shadowBlur = 12;
+      ctx.strokeStyle = "#080d12"; ctx.lineWidth = Math.max(13, wheelRadius * 0.16);
+      ctx.beginPath(); ctx.arc(0, 0, wheelRadius, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = "#52616b"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, wheelRadius, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      ctx.fillStyle = "#1b2933"; ctx.beginPath();
+      ctx.moveTo(-wheelRadius * 0.83, -wheelRadius * 0.38);
+      ctx.lineTo(-wheelRadius * 0.19, wheelRadius * 0.12);
+      ctx.lineTo(-wheelRadius * 0.12, wheelRadius * 0.58);
+      ctx.lineTo(-wheelRadius * 0.34, wheelRadius * 0.58);
+      ctx.lineTo(-wheelRadius * 0.55, wheelRadius * 0.18);
+      ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(wheelRadius * 0.83, -wheelRadius * 0.38);
+      ctx.lineTo(wheelRadius * 0.19, wheelRadius * 0.12);
+      ctx.lineTo(wheelRadius * 0.12, wheelRadius * 0.58);
+      ctx.lineTo(wheelRadius * 0.34, wheelRadius * 0.58);
+      ctx.lineTo(wheelRadius * 0.55, wheelRadius * 0.18);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#263743"; ctx.beginPath(); ctx.arc(0, 0, wheelRadius * 0.27, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(110, 190, 235, 0.65)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, wheelRadius * 0.27, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      // Instrument cluster: speed and driving mode update with the simulation.
+      ctx.fillStyle = "#080f15"; ctx.beginPath();
+      ctx.roundRect(width * 0.07, height * 0.91, width * 0.22, height * 0.075, 10); ctx.fill();
+      ctx.strokeStyle = "rgba(91, 171, 218, 0.45)"; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = "#8da6b5"; ctx.font = "10px monospace"; ctx.textAlign = "left";
+      ctx.fillText("VEHICLE SPEED", width * 0.09, height * 0.935);
+      ctx.fillStyle = "#d9f1ff"; ctx.font = "700 22px monospace";
+      ctx.fillText(Math.round(current.speed * 2.236936) + " MPH", width * 0.09, height * 0.972);
+      ctx.fillStyle = "#080f15"; ctx.beginPath();
+      ctx.roundRect(width * 0.71, height * 0.91, width * 0.22, height * 0.075, 10); ctx.fill();
+      ctx.strokeStyle = "rgba(91, 171, 218, 0.45)"; ctx.stroke();
+      ctx.fillStyle = "#8da6b5"; ctx.font = "10px monospace";
+      ctx.fillText("AUTONOMY MODE", width * 0.73, height * 0.935);
+      ctx.fillStyle = current.mode === "BRAKE" ? "#ffb36c" : "#8ee0b1";
+      ctx.font = "700 14px monospace";
+      ctx.fillText(controller === "intelligent" ? current.mode : "MANUAL / TEST", width * 0.73, height * 0.968);
+
       // Start marker and distance labels make direction obvious.
       if (current.distance < 85) {
         ctx.fillStyle = "#79d5a6"; ctx.font = "700 12px monospace"; ctx.textAlign = "center";
