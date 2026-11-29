@@ -5,7 +5,9 @@ import { useEffect, useRef, useState } from "react";
 type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
 type DrivingMode = "CRUISE" | "APPROACH" | "AVOID" | "BRAKE";
+export type Destination = "walmart" | "heb";
 type Props = {
+  destination?: Destination;
   running: boolean;
   controller: Controller;
   scenario: Scenario;
