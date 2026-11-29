@@ -207,7 +207,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
           laneWidth,
         };
       };
-      const polygon = (points: number[][], fill: string) => {
+      const polygon = (points: number[][], fill: string | CanvasGradient) => {
         ctx.fillStyle = fill; ctx.beginPath();
         points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
         ctx.closePath(); ctx.fill();
