@@ -19,7 +19,9 @@ type TrafficCar = { id: number; lane: number; laneTarget?: number; laneChangeCoo
 type Hazard = { s: number; lane: number; kind: "barrier" | "cone" };
 type Signal = { s: number; phase: "green" | "yellow" | "red" };
 
-const ROUTE_LENGTH = 2800;
+const ROUTE_LENGTH = 1609.344; // exactly one international mile in metres
+const ROUTE_SCALE = ROUTE_LENGTH / 2800;
+const routeS = (oldRouteDistance: number) => oldRouteDistance * ROUTE_SCALE;
 const LANE_WIDTH = 3.6;
 const COLORS = ["#e1a45e", "#a8b9c9", "#d86f72", "#7f9bd6", "#a5c88d", "#b5a0d6"];
 const SPEED_LIMIT_MPH = 37;
@@ -53,7 +55,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
     let last = 0;
     let lastTelemetry = 0;
     let spawnId = 0;
-    let nextTrafficSpawnDistance = 190;
+    let nextTrafficSpawnDistance = routeS(190);
     let midRouteTrafficAdded = false;
     let hazards: Hazard[] = [];
     let signals: Signal[] = [];
@@ -61,34 +63,36 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
 
     const createWorld = () => {
       hazards = [];
-      if (scenario === "center") hazards.push({ s: 330, lane: 3, kind: "barrier" }, { s: 1120, lane: 2, kind: "cone" }, { s: 1920, lane: 3, kind: "barrier" });
-      if (scenario === "edge") hazards.push({ s: 390, lane: 3, kind: "cone" }, { s: 960, lane: 2, kind: "barrier" }, { s: 1660, lane: 2, kind: "cone" });
-      if (scenario === "outside") hazards.push({ s: 520, lane: 1, kind: "barrier" }, { s: 1180, lane: 0, kind: "cone" }, { s: 2080, lane: 3, kind: "barrier" });
-      if (scenario === "multiple") hazards.push({ s: 300, lane: 3, kind: "barrier" }, { s: 345, lane: 2, kind: "cone" }, { s: 760, lane: 2, kind: "barrier" }, { s: 1280, lane: 3, kind: "cone" }, { s: 1810, lane: 2, kind: "barrier" }, { s: 2250, lane: 3, kind: "cone" });
-      signals = [480, 1040, 1580, 2180, 2580].map((distance, i) => ({ s: distance, phase: i % 3 === 0 ? "red" : "green" }));
+      if (scenario === "center") hazards.push({ s: routeS(330), lane: 3, kind: "barrier" }, { s: routeS(1120), lane: 2, kind: "cone" }, { s: routeS(1920), lane: 3, kind: "barrier" });
+      if (scenario === "edge") hazards.push({ s: routeS(390), lane: 3, kind: "cone" }, { s: routeS(960), lane: 2, kind: "barrier" }, { s: routeS(1660), lane: 2, kind: "cone" });
+      if (scenario === "outside") hazards.push({ s: routeS(520), lane: 1, kind: "barrier" }, { s: routeS(1180), lane: 0, kind: "cone" }, { s: routeS(2080), lane: 3, kind: "barrier" });
+      // Multiple hazards are staggered so at least one same-direction lane
+      // remains open at each obstacle, making the one-mile route traversable.
+      if (scenario === "multiple") hazards.push({ s: routeS(300), lane: 3, kind: "barrier" }, { s: routeS(650), lane: 2, kind: "cone" }, { s: routeS(1000), lane: 3, kind: "barrier" }, { s: routeS(1350), lane: 2, kind: "cone" }, { s: routeS(1550), lane: 3, kind: "barrier" });
+      signals = [480, 1040, 1580, 2180, 2580].map((distance, i) => ({ s: routeS(distance), phase: i % 3 === 0 ? "red" : "green" }));
       // Start with a balanced stream of traffic in every lane. Vehicles are
       // staggered longitudinally so the road feels populated without spawning
       // cars on top of one another or immediately in the ego vehicle's path.
       s.traffic = [
-        { id: 1, lane: 0, laneTarget: 0, s: 470, speed: 16, color: COLORS[0] },
-        { id: 2, lane: 0, laneTarget: 0, s: 890, speed: 18, color: COLORS[1] },
-        { id: 3, lane: 0, laneTarget: 0, s: 1320, speed: 15, color: COLORS[2] },
-        { id: 4, lane: 0, laneTarget: 0, s: 1740, speed: 19, color: COLORS[3] },
-        { id: 5, lane: 1, laneTarget: 1, s: 620, speed: 19, color: COLORS[4] },
-        { id: 6, lane: 1, laneTarget: 1, s: 1040, speed: 15, color: COLORS[5] },
-        { id: 7, lane: 1, laneTarget: 1, s: 1460, speed: 17, color: COLORS[0] },
-        { id: 8, lane: 1, laneTarget: 1, s: 1880, speed: 14, color: COLORS[1] },
-        { id: 9, lane: 2, laneTarget: 2, s: 430, speed: 12, color: COLORS[2] },
-        { id: 10, lane: 2, laneTarget: 2, s: 820, speed: 16, color: COLORS[3] },
-        { id: 11, lane: 2, laneTarget: 2, s: 1210, speed: 13, color: COLORS[4] },
-        { id: 12, lane: 2, laneTarget: 2, s: 1610, speed: 17, color: COLORS[5] },
-        { id: 13, lane: 3, laneTarget: 3, s: 300, speed: 12, color: COLORS[0] },
-        { id: 14, lane: 3, laneTarget: 3, s: 700, speed: 16, color: COLORS[1] },
-        { id: 15, lane: 3, laneTarget: 3, s: 1100, speed: 13, color: COLORS[2] },
-        { id: 16, lane: 3, laneTarget: 3, s: 1510, speed: 17, color: COLORS[3] },
+        { id: 1, lane: 0, laneTarget: 0, s: routeS(470), speed: 16, color: COLORS[0] },
+        { id: 2, lane: 0, laneTarget: 0, s: routeS(890), speed: 18, color: COLORS[1] },
+        { id: 3, lane: 0, laneTarget: 0, s: routeS(1320), speed: 15, color: COLORS[2] },
+        { id: 4, lane: 0, laneTarget: 0, s: routeS(1740), speed: 19, color: COLORS[3] },
+        { id: 5, lane: 1, laneTarget: 1, s: routeS(620), speed: 19, color: COLORS[4] },
+        { id: 6, lane: 1, laneTarget: 1, s: routeS(1040), speed: 15, color: COLORS[5] },
+        { id: 7, lane: 1, laneTarget: 1, s: routeS(1460), speed: 17, color: COLORS[0] },
+        { id: 8, lane: 1, laneTarget: 1, s: routeS(1880), speed: 14, color: COLORS[1] },
+        { id: 9, lane: 2, laneTarget: 2, s: routeS(430), speed: 12, color: COLORS[2] },
+        { id: 10, lane: 2, laneTarget: 2, s: routeS(820), speed: 16, color: COLORS[3] },
+        { id: 11, lane: 2, laneTarget: 2, s: routeS(1210), speed: 13, color: COLORS[4] },
+        { id: 12, lane: 2, laneTarget: 2, s: routeS(1610), speed: 17, color: COLORS[5] },
+        { id: 13, lane: 3, laneTarget: 3, s: routeS(300), speed: 12, color: COLORS[0] },
+        { id: 14, lane: 3, laneTarget: 3, s: routeS(700), speed: 16, color: COLORS[1] },
+        { id: 15, lane: 3, laneTarget: 3, s: routeS(1100), speed: 13, color: COLORS[2] },
+        { id: 16, lane: 3, laneTarget: 3, s: routeS(1510), speed: 17, color: COLORS[3] },
       ];
       spawnId = 17;
-      nextTrafficSpawnDistance = 150;
+      nextTrafficSpawnDistance = routeS(150);
       midRouteTrafficAdded = false;
     };
     createWorld();
@@ -577,13 +581,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
 
-      if (current.crashed) {
-        rounded(width * .18, height * .42, width * .64, 48, 8, "rgba(123,31,39,.9)");
-        ctx.fillStyle = "#fff";
-        ctx.textAlign = "center";
-        ctx.font = "700 15px sans-serif";
-        ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE", cx, height * .42 + 29);
-      } else if (!runningRef.current) {
+      if (!runningRef.current) {
         rounded(width * .34, height * .45, width * .32, 38, 8, "rgba(7,18,29,.82)");
         ctx.fillStyle = "#e3edf4";
         ctx.textAlign = "center";
@@ -818,7 +816,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       }
 
       const egoX = left + lanePx * (current.lane + 0.5);
-      drawCar(egoX, egoY, lanePx * 0.52, 50, current.crashed ? "#bd4d4d" : "#3b9be0", true);
+      drawCar(egoX, egoY, lanePx * 0.52, 50, #3b9be0, true);
       // Start marker and distance labels make direction obvious.
       if (current.distance < 85) {
         ctx.fillStyle = "#79d5a6"; ctx.font = "700 12px monospace"; ctx.textAlign = "center";
@@ -828,10 +826,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       ctx.fillText("4-LANE TWO-WAY ROAD", 14, 22);
       ctx.fillStyle = "#aab9c7"; ctx.fillText((Math.max(0, ROUTE_LENGTH - current.distance) * 3.28084).toFixed(0) + " FT TO FINISH", 14, 40);
       ctx.textAlign = "right"; ctx.fillStyle = "#9fb4c5"; ctx.fillText("← ONCOMING  |  YOUR DIRECTION →", width - 14, 22);
-      if (current.crashed) {
-        ctx.fillStyle = "#7b1f27cc"; ctx.fillRect(width * 0.18, height * 0.38, width * 0.64, 62);
-        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 18px sans-serif"; ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE", width / 2, height * 0.38 + 37);
-      } else if (!runningRef.current) {
+      if (!runningRef.current) {
         ctx.fillStyle = "#07121dcc"; ctx.fillRect(width * 0.28, height * 0.43, width * 0.44, 42);
         ctx.fillStyle = "#dceaf4"; ctx.textAlign = "center"; ctx.font = "600 13px sans-serif";
         ctx.fillText(current.distance === 0 ? "PRESS PLAY TO START FROM START" : "PREVIEW PAUSED", width / 2, height * 0.43 + 26);
@@ -842,7 +837,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       const dt = last ? clamp((timestamp - last) / 1000, 0, 0.05) : 0;
       last = timestamp;
       const current = stateRef.current;
-      if (runningRef.current && !current.crashed && current.distance < ROUTE_LENGTH) {
+      if (runningRef.current && current.distance < ROUTE_LENGTH) {
         current.elapsed += dt;
         const egoLane = Math.round(current.lane);
         const aheadHazard = hazards
@@ -971,7 +966,16 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         // Faster, responsive launch after green while preserving smooth braking.
         const acceleration = targetSpeed < current.speed ? 8.2 : 8.0;
         current.speed += clamp(targetSpeed - current.speed, -acceleration * dt, acceleration * dt);
-        current.distance += current.speed * dt;
+        current.distance = Math.min(ROUTE_LENGTH, current.distance + current.speed * dt);
+        // Hard safety envelope: never let the ego car pass through a fixed
+        // obstacle, even if a lane change has not completed yet.
+        const blockingHazard = hazards
+          .filter(h => Math.round(h.lane) === Math.round(current.lane) && h.s >= current.distance)
+          .sort((a, b) => a.s - b.s)[0];
+        if (blockingHazard && blockingHazard.s - current.distance < 8) {
+          current.distance = Math.max(current.distance, blockingHazard.s - 8);
+          current.speed = 0;
+        }
         current.traffic.forEach(car => {
           const direction = car.lane < 2 ? -1 : 1;
           // Traffic vehicles can route around either a stopped vehicle or a
@@ -1142,13 +1146,13 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
           // visible without placing a new car directly on top of existing traffic.
           const id = spawnId++;
           const lane = id % 4;
-          const spawnS = current.distance + (lane < 2 ? 230 + (id % 5) * 38 : 145 + (id % 5) * 34);
+          const spawnS = current.distance + routeS(lane < 2 ? 230 + (id % 5) * 38 : 145 + (id % 5) * 34);
           const spawnLaneClear = current.traffic.every(other =>
             Math.round(other.lane) !== lane || Math.abs(other.s - spawnS) > 55);
           if (spawnLaneClear) {
             current.traffic.push({ id, lane, laneTarget: lane, s: spawnS, speed: Math.min(SPEED_LIMIT_MS, lane < 2 ? 15 + (id % 5) : 10 + (id % 7)), color: COLORS[id % COLORS.length] });
           }
-          nextTrafficSpawnDistance = current.distance + 38 + (id % 3) * 16;
+          nextTrafficSpawnDistance = current.distance + routeS(38 + (id % 3) * 16);
         }
 
         // At 50% route completion, add a staggered group of slower
@@ -1156,14 +1160,14 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         if (!midRouteTrafficAdded && current.distance >= ROUTE_LENGTH * 0.5) {
           midRouteTrafficAdded = true;
           const surgeCars = [
-            { lane: 2, offset: 155, speed: 10 },
-            { lane: 2, offset: 265, speed: 13 },
-            { lane: 2, offset: 385, speed: 11 },
-            { lane: 2, offset: 505, speed: 14 },
-            { lane: 3, offset: 195, speed: 12 },
-            { lane: 3, offset: 315, speed: 10 },
-            { lane: 3, offset: 435, speed: 14 },
-            { lane: 3, offset: 555, speed: 12 },
+            { lane: 2, offset: routeS(155), speed: 10 },
+            { lane: 2, offset: routeS(265), speed: 13 },
+            { lane: 2, offset: routeS(385), speed: 11 },
+            { lane: 2, offset: routeS(505), speed: 14 },
+            { lane: 3, offset: routeS(195), speed: 12 },
+            { lane: 3, offset: routeS(315), speed: 10 },
+            { lane: 3, offset: routeS(435), speed: 14 },
+            { lane: 3, offset: routeS(555), speed: 12 },
           ];
           for (const surge of surgeCars) {
             const spawnS = current.distance + surge.offset;
@@ -1182,26 +1186,29 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
             }
           }
         }
-        for (const hazard of hazards) {
-          if (Math.abs(hazard.s - current.distance) < 3.2 && Math.abs(current.lane - hazard.lane) < 0.42) {
-            current.crashed = true; current.collisions += 1; current.speed = 0;
-          }
-        }
+        // Keep a physical following buffer to nearby same-direction traffic.
+        // The preview uses protective braking/stopping, not crash states.
         for (const car of current.traffic) {
-          const longitudinalGap = Math.abs(car.s - current.distance);
-          if (longitudinalGap < 4.8 && Math.abs(current.lane - car.lane) < 0.42) {
-            current.crashed = true;
-            current.collisions += 1;
+          if (car.lane < 2 || Math.abs(current.lane - car.lane) >= 0.42) continue;
+          const gap = car.s - current.distance;
+          if (gap >= 0 && gap < 12) {
+            current.distance = Math.max(0, car.s - 12);
             current.speed = 0;
+          } else if (gap < 0 && gap > -12) {
+            car.s = current.distance - 12;
+            car.speed = 0;
           }
         }
-        if (current.distance >= ROUTE_LENGTH) current.speed = 0;
+        if (current.distance >= ROUTE_LENGTH) {
+          current.distance = ROUTE_LENGTH;
+          current.speed = 0;
+        }
       }
       draw();
       if (timestamp - lastTelemetry > 160) {
         lastTelemetry = timestamp;
         const progress = Math.min(100, current.distance / ROUTE_LENGTH * 100);
-        setHud({ speed: current.speed, distance: current.distance, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: current.mode, status: current.crashed ? "COLLISION · RESET" : current.distance >= ROUTE_LENGTH ? "ROUTE COMPLETE" : runningRef.current ? "DRIVING" : current.distance > 0 ? "PAUSED" : "READY AT START" });
+        setHud({ speed: current.speed, distance: current.distance, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: current.mode, status: current.distance >= ROUTE_LENGTH ? "ROUTE COMPLETE" : runningRef.current ? "DRIVING" : current.distance > 0 ? "PAUSED" : "READY AT START" });
         telemetryRef.current({ speed: current.speed, progress, elapsed: current.elapsed, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: controller === "intelligent" ? current.mode : "—" });
       }
       frame = requestAnimationFrame(tick);
