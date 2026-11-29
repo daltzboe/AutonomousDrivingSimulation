@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import RoadSimulation from "./components/RoadSimulation";
+import RoadSimulation, { type Destination } from "./components/RoadSimulation";
 
 type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
@@ -33,6 +33,7 @@ const scenarios: Record<Scenario, { label: string; obstacles: { x: number; y: nu
 export default function Dashboard() {
   const [controller, setController] = useState<Controller>("intelligent");
   const [scenario, setScenario] = useState<Scenario>("center");
+  const [destination, setDestination] = useState<Destination>("walmart");
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [speed, setSpeed] = useState(0);
@@ -61,7 +62,7 @@ export default function Dashboard() {
 
   const obstacleCount = scenarios[scenario].obstacles.length;
 
-  const status = previewCollisions > 0 ? "Contact · reset" : progress >= 100 ? "Route complete" : running ? "Driving" : progress > 0 ? "Paused" : "Ready at start";
+  const status = previewCollisions > 0 ? "Contact · reset" : progress >= 100 ? "Arrived" : running ? "Driving" : progress > 0 ? "Paused" : "Ready at start";
   const completion = Math.round(progress);
   const elapsed = (ticks * 0.1).toFixed(1);
 
@@ -139,15 +140,27 @@ export default function Dashboard() {
           <div className="stats-grid">
             <Stat label="SIMULATION STATUS" value={previewCollisions > 0 ? "Contact" : running ? "Running" : progress >= 100 ? "Complete" : "At start"} detail={previewCollisions > 0 ? "Reset after simulated contact" : running ? "Browser road simulation active" : progress === 0 ? "Ready at route start" : "Preview paused"} icon="◉" accent={running ? "green" : "blue"} />
             <Stat label="PREVIEW SPEED" value={(speed * 2.236936).toFixed(1)} unit="mph" detail="Live browser vehicle speed" icon="↗" accent="blue" />
-            <Stat label="PREVIEW PROGRESS" value={completion.toString()} unit="%" detail="1.30 mi route progress" icon="⌁" accent="orange" />
+            <Stat label="PREVIEW PROGRESS" value={completion.toString()} unit="%" detail="1.00 mi route progress" icon="⌁" accent="orange" />
             <Stat label="SCENARIO HAZARDS" value={String(obstacleCount)} detail="Configured road obstacles" icon="◎" accent="purple" />
           </div>
 
-          <div className="section-row" id="simulation"><div><h2>Browser preview</h2><p>1.74 mi browser-driving preview · live traffic, traffic signals, and controller behavior</p></div><div className="live-status"><span className={running ? "pulse-dot" : "muted-dot"} />{status}</div></div>
+          <div className="destination-section" id="destinations">
+            <div className="section-row"><div><h2>Choose a destination</h2><p>Each destination uses a different route with two turns and a one-mile trip.</p></div><span className="dataset-label">ROUTE PLANNER</span></div>
+            <div className="destination-grid">
+              <button type="button" className={"destination-card " + (destination === "walmart" ? "selected" : "")} aria-pressed={destination === "walmart"} onClick={() => { setDestination("walmart"); reset(); }}>
+                <span className="destination-symbol">W</span><span className="destination-copy"><strong>Walmart</strong><small>Right turn · then left turn</small><em>1.00 mile · 5,280 ft</em></span><span className="destination-check">{destination === "walmart" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
+              </button>
+              <button type="button" className={"destination-card " + (destination === "heb" ? "selected" : "")} aria-pressed={destination === "heb"} onClick={() => { setDestination("heb"); reset(); }}>
+                <span className="destination-symbol heb-symbol">H-E-B</span><span className="destination-copy"><strong>H-E-B</strong><small>Left turn · then right turn</small><em>1.00 mile · 5,280 ft</em></span><span className="destination-check">{destination === "heb" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="section-row" id="simulation"><div><h2>Driver cockpit preview</h2><p>1.00 mi driver-perspective route · live traffic, turns, buildings, signals, and obstacle response</p></div><div className="live-status"><span className={running ? "pulse-dot" : "muted-dot"} />{status}</div></div>
           <div className="simulation-grid">
             <div className="panel sim-panel driving-focus">
-              <div className="panel-head"><div><strong>Four-lane road · forward journey</strong><small>2 LANES EACH DIRECTION · 1.30 MI ROUTE</small></div><div className="view-tag">LIVE 2D</div></div>
-              <RoadSimulation running={running} controller={controller} scenario={scenario} resetToken={previewResetToken} onTelemetry={updatePreview} />
+              <div className="panel-head"><div><strong>Windshield view · {destination === "walmart" ? "Walmart route" : "H-E-B route"}</strong><small>CURVED TWO-WAY ROAD · 1.00 MI / 5,280 FT</small></div><div className="view-tag">LIVE 2D</div></div>
+              <RoadSimulation running={running} controller={controller} scenario={scenario} destination={destination} resetToken={previewResetToken} onTelemetry={updatePreview} />
               <div className="sim-controls"><button className="primary-btn" disabled={benchmarkLoading || comparisonLoading} onClick={() => void runBenchmark()}>{benchmarkLoading ? "Running Python benchmark…" : "▶  Run Python benchmark"}</button><button className="secondary-btn" aria-pressed={running} onClick={() => running ? setRunning(false) : run()}>{running ? "Ⅱ  Pause driving" : previewCollisions > 0 ? "↺  Reset & restart" : progress === 0 ? "▷  Start driving" : progress >= 100 ? "▷  Run again" : "▷  Resume driving"}</button><button className="secondary-btn" aria-label="Reset browser preview" onClick={reset}>↺ Reset</button><div className="control-divider" /><label>CONTROLLER<select value={controller} onChange={(e) => {setController(e.target.value as Controller); setBenchmark(null); reset();}}><option value="baseline">Baseline · lane following</option><option value="safety">Safety · emergency brake</option><option value="steering">Steering · obstacle avoidance</option><option value="intelligent">Intelligent · decision controller</option></select></label><label>EPISODES<select value={episodeCount} onChange={(e) => {setEpisodeCount(Number(e.target.value)); setBenchmark(null);}}><option value={1}>1 · Quick check</option><option value={10}>10 · Standard</option><option value={25}>25 · Extended</option><option value={50}>50 · Deep run</option></select></label><label>SCENARIO<select value={scenario} onChange={(e) => {setScenario(e.target.value as Scenario); setBenchmark(null); setComparison(null); reset();}}><option value="clear">Clear road</option><option value="center">Center obstacle</option><option value="edge">Lane-edge obstacle</option><option value="outside">Outside-lane obstacle</option><option value="multiple">Multiple obstacles</option></select></label></div>
             </div>
             <div className="right-stack">
@@ -158,7 +171,7 @@ export default function Dashboard() {
 
           <div className="section-row benchmark-heading" id="benchmarks"><div><h2>Experiment insights</h2><p>Metrics returned by the Python benchmark</p></div><span className="dataset-label">{benchmark ? "PYTHON BENCHMARK · REAL RESULT" : "WAITING FOR PYTHON RUN"}</span></div>
           <div className="bottom-grid">
-            <div className="panel insight-panel"><div className="panel-head"><div><strong>Scenario configuration</strong><small>DETERMINISTIC TEST SETUP</small></div></div><div className="scenario-row"><div className="scenario-icon">⌖</div><div><b>{scenarios[scenario].label}</b><small>{obstacleCount} scenario hazard setting · Four-lane two-way traffic</small></div><span className="scenario-state">SELECTED</span></div><div className="scenario-details"><span>ROAD WIDTH <b>47.2 ft · 4 lanes</b></span><span>ROUTE LENGTH <b>1.30 mi</b></span><span>TRAFFIC <b>2 directions</b></span></div></div>
+            <div className="panel insight-panel"><div className="panel-head"><div><strong>Scenario configuration</strong><small>DETERMINISTIC TEST SETUP</small></div></div><div className="scenario-row"><div className="scenario-icon">⌖</div><div><b>{scenarios[scenario].label}</b><small>{obstacleCount} scenario hazard setting · Four-lane two-way traffic</small></div><span className="scenario-state">SELECTED</span></div><div className="scenario-details"><span>ROAD WIDTH <b>47.2 ft · 4 lanes</b></span><span>ROUTE LENGTH <b>1.00 mi</b></span><span>TRAFFIC <b>2 directions</b></span></div></div>
             <div className="panel insight-panel"><div className="panel-head"><div><strong>Research metrics</strong><small>{benchmark ? `PYTHON · ${benchmark.episode_count} EPISODE` : "REAL RESULTS APPEAR AFTER A PYTHON RUN"}</small></div></div>{benchmarkError && <p role="alert" className="api-error">{benchmarkError}</p>}<div className="metric-list"><div><span>Mean lane deviation</span><b>{benchmark?.aggregate.mean_lane_deviation_m == null ? "—" : (benchmark.aggregate.mean_lane_deviation_m * 3.28084).toFixed(2)}<small> ft</small></b></div><div><span>Mean collision events</span><b>{benchmark ? benchmark.aggregate.mean_collision_events.toFixed(2) : "—"}</b></div><div><span>Route completion</span><b>{benchmark ? benchmark.aggregate.mean_route_completion_pct.toFixed(1) : "—"}<small>%</small></b></div><div><span>Safe-stop rate</span><b>{benchmark ? (benchmark.aggregate.safe_stop_rate * 100).toFixed(0) : "—"}<small>%</small></b></div><div><span>Steering MAE</span><b>Not measured</b></div></div>{benchmark && <p className="benchmark-note">Completed {benchmark.episodes.filter((episode) => episode.completed).length} of {benchmark.episode_count} episodes. Simulator: lightweight 2D.</p>}</div>
           </div>
 
