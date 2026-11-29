@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import type { SimulationTelemetry } from "./RoadSimulation";
 
-type CameraMode = "driver" | "top";
+type CameraMode = "driver" | "surround";
 type Props = { cameraMode: CameraMode; snapshot: SimulationTelemetry };
 
 function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "grass") {
@@ -87,13 +87,13 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
     scene.background = skyColor;
     scene.fog = new THREE.Fog(skyColor, 105, 430);
 
-    const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 650);
-    const topCamera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 650);
+    // The surround camera preserves the original outside follow view.
+    const surroundCamera = new THREE.PerspectiveCamera(72, 1, 0.1, 650);
+    // The driver camera sits inside the ego vehicle and looks straight through the windshield.
+    const driverCamera = new THREE.PerspectiveCamera(78, 1, 0.05, 650);
     const driverLaneX = 5.4;
-    camera.position.set(driverLaneX, 1.68, 8);
-    camera.lookAt(driverLaneX, 1.35, -70);
-    topCamera.position.set(0, 105, -80);
-    topCamera.lookAt(0, 0, -80);
+    surroundCamera.position.set(driverLaneX, 1.68, 8);
+    surroundCamera.lookAt(driverLaneX, 1.35, -70);
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
@@ -330,14 +330,10 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-      const viewHeight = 140;
-      topCamera.left = -(viewHeight * (width / height)) / 2;
-      topCamera.right = (viewHeight * (width / height)) / 2;
-      topCamera.top = viewHeight / 2;
-      topCamera.bottom = -viewHeight / 2;
-      topCamera.updateProjectionMatrix();
+      surroundCamera.aspect = width / height;
+      surroundCamera.updateProjectionMatrix();
+      driverCamera.aspect = width / height;
+      driverCamera.updateProjectionMatrix();
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -433,13 +429,15 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
 
       const targetZ = egoZ;
       if (cameraModeRef.current === "driver") {
-        camera.position.set(laneX(data.lane), 1.68, targetZ + 8);
-        camera.lookAt(new THREE.Vector3(laneX(data.lane) + Math.sin(yaw) * 34, 1.35 + pitch * 30, targetZ - 70));
-        renderer.render(scene, camera);
+        // First-person windshield position: close to the steering wheel, with the hood kept out of frame.
+        driverCamera.position.set(laneX(data.lane), 1.52, targetZ + 0.15);
+        driverCamera.lookAt(new THREE.Vector3(laneX(data.lane) + Math.sin(yaw) * 28, 1.48 + pitch * 24, targetZ - 90));
+        renderer.render(scene, driverCamera);
       } else {
-        topCamera.position.set(0, 120, targetZ - 24);
-        topCamera.lookAt(0, 0, targetZ - 24);
-        renderer.render(scene, topCamera);
+        // Retain the former outside follow camera as the new surround view.
+        surroundCamera.position.set(laneX(data.lane), 1.68, targetZ + 8);
+        surroundCamera.lookAt(new THREE.Vector3(laneX(data.lane) + Math.sin(yaw) * 34, 1.35 + pitch * 30, targetZ - 70));
+        renderer.render(scene, surroundCamera);
       }
     };
     animate();
@@ -464,5 +462,5 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
     };
   }, []);
 
-  return <canvas ref={canvasRef} aria-label={cameraMode === "top" ? "Three-dimensional road environment viewed from an overhead top-down camera." : "Three-dimensional suburban road environment viewed from driver eye level. Drag to look around."} style={{ display: "block", width: "100%", height: "100%", touchAction: "none" }} />;
+  return <canvas ref={canvasRef} aria-label={cameraMode === "driver" ? "First-person driver view from inside the vehicle, facing approaching road traffic and obstacles." : "Three-dimensional outside surround view following the vehicle. Drag to look around."} style={{ display: "block", width: "100%", height: "100%", touchAction: "none" }} />;
 }
