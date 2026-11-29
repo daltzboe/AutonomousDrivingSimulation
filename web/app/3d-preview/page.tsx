@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import RoadEnvironment3D from "../components/RoadEnvironment3D";
-import RoadSimulation, { type SimulationTelemetry } from "../components/RoadSimulation";
+import RoadSimulation, { SPEED_LIMIT_MPH, type SimulationTelemetry } from "../components/RoadSimulation";
 
 type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
@@ -61,7 +61,7 @@ export default function EnvironmentPreviewPage() {
             <button type="button" onClick={resetSimulation} style={{ background: "#172635", color: "#dce8f0", border: "1px solid #405366", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>↺ Reset</button>
             <label style={{ color: "#91a0af", fontSize: 10 }}>CONTROLLER <select value={controller} onChange={(event) => { setController(event.target.value as Controller); resetSimulation(); }} style={{ display: "block", marginTop: 5, background: "#101a25", color: "#e8eef5", border: "1px solid #405366", borderRadius: 4, padding: "7px" }}><option value="baseline">Baseline</option><option value="safety">Safety</option><option value="steering">Steering</option><option value="intelligent">Intelligent</option></select></label>
             <label style={{ color: "#91a0af", fontSize: 10 }}>SCENARIO <select value={scenario} onChange={(event) => { setScenario(event.target.value as Scenario); resetSimulation(); }} style={{ display: "block", marginTop: 5, background: "#101a25", color: "#e8eef5", border: "1px solid #405366", borderRadius: 4, padding: "7px" }}><option value="clear">Clear road</option><option value="center">Center obstacle</option><option value="edge">Lane-edge obstacle</option><option value="outside">Outside-lane obstacle</option><option value="multiple">Multiple obstacles</option></select></label>
-            <span style={{ color: "#8999a9", fontSize: 11 }}>{telemetry.progress.toFixed(1)}% · {(telemetry.speed * 2.236936).toFixed(1)} mph · {telemetry.mode}</span>
+            <span style={{ color: "#8999a9", fontSize: 11 }}>{telemetry.progress.toFixed(1)}% · {(telemetry.speed * 2.236936).toFixed(1)} mph · LIMIT {SPEED_LIMIT_MPH} MPH · {telemetry.mode}</span>
           </div>
         </section>
 
@@ -82,6 +82,7 @@ export default function EnvironmentPreviewPage() {
         <section style={{ marginTop: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 10 }}>
           {[
             ["SPEED", (telemetry.speed * 2.236936).toFixed(1) + " mph"],
+            ["SPEED LIMIT", SPEED_LIMIT_MPH + " mph"],
             ["ROUTE", telemetry.progress.toFixed(1) + "%"],
             ["SIM TIME", telemetry.elapsed.toFixed(1) + " s"],
             ["LANE", (Math.round(telemetry.lane) + 1) + " / 4"],
