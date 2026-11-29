@@ -5,7 +5,8 @@ import Link from "next/link";
 import RoadEnvironment3D from "../components/RoadEnvironment3D";
 
 export default function EnvironmentPreviewPage() {
-  const [cruising, setCruising] = useState(false);\n  const [cameraMode, setCameraMode] = useState<"driver" | "top">("driver");
+  const [cruising, setCruising] = useState(false);
+  const [cameraMode, setCameraMode] = useState<"driver" | "top">("driver");
 
   return (
     <main style={{ minHeight: "100vh", background: "#0b1018", color: "#e8eef5", padding: "28px clamp(16px, 4vw, 56px) 40px" }}>
@@ -34,8 +35,12 @@ export default function EnvironmentPreviewPage() {
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, padding: 14, borderTop: "1px solid #273747" }}>
-            <button type="button" onClick={() => setCruising((value) => !value)} style={{ background: cruising ? "#24394b" : "#246da7", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>{cruising ? "Ⅱ Pause camera cruise" : "▶ Start camera cruise"}</button>
-            <span style={{ color: "#8999a9", fontSize: 11 }}>Camera-only preview · 300 m demonstration · not connected to vehicle physics yet</span>
+            <div style={{ display: "flex", gap: 6 }}>
+              <button type="button" onClick={() => setCameraMode("driver")} aria-pressed={cameraMode === "driver"} style={{ background: cameraMode === "driver" ? "#246da7" : "#172635", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>Driver view</button>
+              <button type="button" onClick={() => { setCameraMode("top"); setCruising(false); }} aria-pressed={cameraMode === "top"} style={{ background: cameraMode === "top" ? "#246da7" : "#172635", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>Top-down view</button>
+            </div>
+            {cameraMode === "driver" && <button type="button" onClick={() => setCruising((value) => !value)} style={{ background: cruising ? "#24394b" : "#246da7", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>{cruising ? "Ⅱ Pause camera cruise" : "▶ Start camera cruise"}</button>}
+            <span style={{ color: "#8999a9", fontSize: 11 }}>{cameraMode === "driver" ? "Camera-only preview · not connected to vehicle physics yet" : "Fixed overhead view · camera switching only"}</span>
           </div>
         </section>
 
