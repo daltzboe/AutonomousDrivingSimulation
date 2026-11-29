@@ -186,189 +186,208 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const current = stateRef.current;
-      const horizon = height * 0.25;
-      const roadBottom = height * 0.96;
-      const center = width * 0.5;
-      const roadTopHalf = Math.min(width * 0.105, 105);
-      const roadBottomHalf = Math.min(width * 0.47, 470);
-      const perspective = (relative: number) => clamp(1 - Math.exp(-Math.max(0, relative) / 175), 0, 1);
+      const cx = width * 0.5;
+      const horizon = height * 0.29;
+      const bottom = height * 0.98;
+      const topHalf = Math.min(width * 0.14, 150);
+      const bottomHalf = Math.min(width * 0.49, 620);
+      const travelPhase = (current.distance * 0.72) % 96;
+      const depthAt = (relative: number) => clamp(1 - Math.exp(-Math.max(0, relative) / 190), 0, 1);
+      const roadAt = (depth: number) => topHalf + (bottomHalf - topHalf) * depth;
       const project = (lane: number, relative: number) => {
-        const depth = perspective(relative);
-        const roadHalf = roadTopHalf + (roadBottomHalf - roadTopHalf) * depth;
-        const y = horizon + (roadBottom - horizon) * depth;
-        const laneCenter = center - roadHalf + roadHalf * 2 * ((lane + 0.5) / 4);
-        return { x: laneCenter, y, scale: 0.2 + depth * 0.92, depth };
+        const depth = depthAt(relative);
+        const half = roadAt(depth);
+        const y = horizon + (bottom - horizon) * depth;
+        const laneWidth = half / 2;
+        return {
+          x: cx - half + laneWidth * (lane + 0.5),
+          y,
+          depth,
+          scale: 0.18 + depth * 1.12,
+          laneWidth,
+        };
+      };
+      const polygon = (points: number[][], fill: string) => {
+        ctx.fillStyle = fill; ctx.beginPath();
+        points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.closePath(); ctx.fill();
       };
       ctx.clearRect(0, 0, width, height);
 
+      // A bright, cinematic horizon with distant terrain and a soft sun glow.
       const sky = ctx.createLinearGradient(0, 0, 0, height);
-      sky.addColorStop(0, "#101e2d");
-      sky.addColorStop(0.58, "#344b56");
-      sky.addColorStop(1, "#17241f");
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, width, height);
+      sky.addColorStop(0, "#6d91a5"); sky.addColorStop(.42, "#c2d0ce");
+      sky.addColorStop(.7, "#8c9b8d"); sky.addColorStop(1, "#24352f");
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+      const sun = ctx.createRadialGradient(width * .72, horizon * .53, 2, width * .72, horizon * .53, width * .34);
+      sun.addColorStop(0, "rgba(255,239,194,.62)"); sun.addColorStop(1, "rgba(255,239,194,0)");
+      ctx.fillStyle = sun; ctx.fillRect(0, 0, width, height);
+      polygon([[0,horizon+8],[width*.1,horizon-18],[width*.22,horizon+5],[width*.34,horizon-27],[width*.48,horizon+7],[width*.64,horizon-19],[width*.78,horizon+4],[width*.9,horizon-16],[width,horizon+6],[width,height],[0,height]], "#647b6c");
+      polygon([[0,horizon+28],[width*.14,horizon+4],[width*.29,horizon+25],[width*.45,horizon+2],[width*.62,horizon+27],[width*.82,horizon+3],[width,horizon+24],[width,height],[0,height]], "#344d40");
 
-      const glow = ctx.createRadialGradient(center, horizon * 0.8, 4, center, horizon * 0.8, width * 0.55);
-      glow.addColorStop(0, "rgba(221, 204, 155, .24)");
-      glow.addColorStop(1, "rgba(221, 204, 155, 0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, width, height);
+      // Road shoulders and the asphalt surface.
+      const leftTop = cx - topHalf, rightTop = cx + topHalf;
+      const leftBottom = cx - bottomHalf, rightBottom = cx + bottomHalf;
+      polygon([[leftTop-7,horizon],[rightTop+7,horizon],[rightBottom+34,bottom],[leftBottom-34,bottom]], "#b7b6a2");
+      polygon([[leftTop,horizon],[rightTop,horizon],[rightBottom,bottom],[leftBottom,bottom]], "#343d43");
+      const asphalt = ctx.createLinearGradient(0,horizon,0,bottom);
+      asphalt.addColorStop(0,"#58636a"); asphalt.addColorStop(.45,"#3c454c"); asphalt.addColorStop(1,"#242c33");
+      polygon([[leftTop,horizon],[rightTop,horizon],[rightBottom,bottom],[leftBottom,bottom]], asphalt);
+      // Fine asphalt grain and subtle tire-worn strips.
+      for (let i=0;i<5;i++) {
+        const x1=leftTop+(rightTop-leftTop)*(i/4), x2=leftBottom+(rightBottom-leftBottom)*(i/4);
+        ctx.strokeStyle=i===2?"rgba(255,255,255,.035)":"rgba(8,15,20,.10)";
+        ctx.lineWidth=1+(i%2);
+        ctx.beginPath();ctx.moveTo(x1,horizon);ctx.lineTo(x2,bottom);ctx.stroke();
+      }
 
-      // Distant tree line and roadside lighting establish a forward-facing horizon.
-      ctx.fillStyle = "#20382f";
-      ctx.beginPath();
-      ctx.moveTo(0, horizon + 18);
-      ctx.quadraticCurveTo(width * .18, horizon - 34, width * .34, horizon + 10);
-      ctx.quadraticCurveTo(width * .54, horizon - 28, width * .72, horizon + 8);
-      ctx.quadraticCurveTo(width * .86, horizon - 20, width, horizon + 12);
-      ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
-
-      // Road shoulders and asphalt perspective.
-      ctx.fillStyle = "#65716d";
-      ctx.beginPath();
-      ctx.moveTo(center - roadTopHalf - 7, horizon);
-      ctx.lineTo(center + roadTopHalf + 7, horizon);
-      ctx.lineTo(center + roadBottomHalf + 18, roadBottom);
-      ctx.lineTo(center - roadBottomHalf - 18, roadBottom);
-      ctx.closePath(); ctx.fill();
-      const asphalt = ctx.createLinearGradient(0, horizon, 0, roadBottom);
-      asphalt.addColorStop(0, "#343d43");
-      asphalt.addColorStop(.55, "#303941");
-      asphalt.addColorStop(1, "#242d34");
-      ctx.fillStyle = asphalt;
-      ctx.beginPath();
-      ctx.moveTo(center - roadTopHalf, horizon);
-      ctx.lineTo(center + roadTopHalf, horizon);
-      ctx.lineTo(center + roadBottomHalf, roadBottom);
-      ctx.lineTo(center - roadBottomHalf, roadBottom);
-      ctx.closePath(); ctx.fill();
-
-      // Lane markings converge at the vanishing point.
-      for (let lane = 0; lane <= 4; lane++) {
-        const topX = center - roadTopHalf + (roadTopHalf * 2 * lane / 4);
-        const bottomX = center - roadBottomHalf + (roadBottomHalf * 2 * lane / 4);
-        ctx.strokeStyle = lane === 2 ? "#e8c96c" : "#dce3e5";
-        ctx.lineWidth = lane === 2 ? 2.5 : 1.5;
-        ctx.setLineDash(lane === 2 ? [] : [18, 17]);
-        ctx.beginPath(); ctx.moveTo(topX, horizon); ctx.lineTo(bottomX, roadBottom); ctx.stroke();
+      // Road edge lines and lane dividers; the double yellow separates opposing traffic.
+      const laneBoundary=(n:number)=>({xTop:cx-topHalf+topHalf*n/2,xBottom:cx-bottomHalf+bottomHalf*n/2});
+      for(let n=1;n<4;n++){
+        const a=laneBoundary(n);
+        const isCenter=n===2;
+        ctx.strokeStyle=isCenter?"#f1c95f":"rgba(240,245,242,.78)";
+        ctx.lineWidth=isCenter?Math.max(2,width*.003):Math.max(1.3,width*.0016);
+        ctx.setLineDash(isCenter?[]:[Math.max(5,width*.012),Math.max(7,width*.018)]);
+        for(let offset of (isCenter?[-3,3]:[0])){
+          ctx.beginPath();ctx.moveTo(a.xTop+offset,horizon);ctx.lineTo(a.xBottom+offset,bottom);ctx.stroke();
+        }
       }
       ctx.setLineDash([]);
-      ctx.strokeStyle = "#d9c36e";
-      ctx.lineWidth = 3;
-      for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(center + side * (roadTopHalf - 2), horizon);
-        ctx.lineTo(center + side * (roadBottomHalf - 3), roadBottom);
-        ctx.stroke();
+      ctx.strokeStyle="#e8e5d5";ctx.lineWidth=3;
+      for(const side of [-1,1]){
+        ctx.beginPath();ctx.moveTo(cx+side*(topHalf-2),horizon);ctx.lineTo(cx+side*(bottomHalf-4),bottom);ctx.stroke();
       }
 
-      // Receding roadside lamps with warm pools of light.
-      for (let i = 0; i < 7; i++) {
-        const depth = ((i * 0.19 + (current.distance * .0018)) % 1);
-        const y = horizon + depth * (roadBottom - horizon) * .92;
-        const scale = .25 + depth * .9;
-        for (const side of [-1, 1]) {
-          const x = center + side * (roadTopHalf + 18 + (roadBottomHalf - roadTopHalf + 34) * depth);
-          ctx.strokeStyle = "#26343a";
-          ctx.lineWidth = 2.5 * scale;
-          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 34 * scale); ctx.lineTo(x - side * 9 * scale, y - 42 * scale); ctx.stroke();
-          ctx.fillStyle = "rgba(255, 220, 151, .75)";
-          ctx.shadowColor = "#ffd18a"; ctx.shadowBlur = 12 * scale;
-          ctx.beginPath(); ctx.arc(x - side * 9 * scale, y - 42 * scale, 2.6 * scale, 0, Math.PI * 2); ctx.fill();
-          ctx.shadowBlur = 0;
+      // Dashed lane paint scrolls toward the viewer to communicate forward motion.
+      for(let row=0;row<12;row++){
+        const d=((row/12+travelPhase/96)%1);
+        const y=horizon+d*(bottom-horizon);
+        const depth=(y-horizon)/(bottom-horizon);
+        const half=roadAt(depth);
+        const dashH=2+depth*27, dashW=1+depth*4;
+        for(let n=1;n<4;n++){
+          if(n===2) continue;
+          const x=cx-half+half*n/2;
+          ctx.fillStyle="rgba(244,247,244,.72)";
+          ctx.fillRect(x-dashW/2,y-dashH/2,dashW,dashH);
         }
       }
 
-      // Fixed hazards remain aligned to the same route coordinates as top-down mode.
-      for (const hazard of hazards) {
-        const relative = hazard.s - current.distance;
-        if (relative < 2 || relative > 520) continue;
-        const p = project(hazard.lane, relative);
-        const w = (hazard.kind === "barrier" ? 30 : 18) * p.scale;
-        const h = (hazard.kind === "barrier" ? 16 : 23) * p.scale;
-        ctx.save(); ctx.translate(p.x, p.y);
-        if (hazard.kind === "barrier") {
-          ctx.fillStyle = "#f4f1e8"; ctx.fillRect(-w / 2, -h / 2, w, h);
-          ctx.fillStyle = "#df6a48";
-          for (let stripe = -1; stripe <= 1; stripe++) ctx.fillRect(stripe * w * .29 - w * .09, -h / 2, w * .18, h);
-          ctx.strokeStyle = "#fff1ce"; ctx.lineWidth = 1; ctx.strokeRect(-w / 2, -h / 2, w, h);
-        } else {
-          ctx.fillStyle = "#f5a14e";
-          ctx.beginPath(); ctx.moveTo(0, -h / 2); ctx.lineTo(-w / 2, h / 2); ctx.lineTo(w / 2, h / 2); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = "#fff1d0"; ctx.fillRect(-w * .24, h * .12, w * .48, Math.max(1, h * .12));
+      // Roadside trees, signs and lamps recede consistently with the road perspective.
+      for(let i=0;i<10;i++){
+        const depth=((i/10+travelPhase/150)%1);
+        const y=horizon+depth*(bottom-horizon)*.94;
+        const scale=.22+depth*1.05;
+        const spread=topHalf+24+(bottomHalf-topHalf+75)*depth;
+        for(const side of [-1,1]){
+          const x=cx+side*spread;
+          ctx.strokeStyle="#34483d";ctx.lineWidth=3*scale;
+          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-24*scale);ctx.stroke();
+          ctx.fillStyle="#315b43";
+          ctx.beginPath();ctx.arc(x,y-29*scale,13*scale,0,Math.PI*2);ctx.fill();
+          ctx.fillStyle="#426b50";
+          ctx.beginPath();ctx.arc(x-side*5*scale,y-34*scale,8*scale,0,Math.PI*2);ctx.fill();
+          if(i%2===0){
+            ctx.strokeStyle="#293943";ctx.lineWidth=2*scale;
+            ctx.beginPath();ctx.moveTo(x+side*7*scale,y-3*scale);ctx.lineTo(x+side*7*scale,y-39*scale);ctx.lineTo(x+side*15*scale,y-43*scale);ctx.stroke();
+            ctx.fillStyle="#fff0bf";ctx.shadowColor="#ffe0a0";ctx.shadowBlur=10*scale;
+            ctx.beginPath();ctx.arc(x+side*15*scale,y-43*scale,2.4*scale,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+          }
+        }
+      }
+
+      // Detailed traffic models. Opposing cars show headlights; same-direction cars show tail lamps.
+      const drawTrafficCar=(lane:number,relative:number,color:string)=>{
+        const p=project(lane,relative);const w=(lane<2?28:31)*p.scale;const h=(lane<2?42:47)*p.scale;
+        ctx.save();ctx.translate(p.x,p.y);
+        ctx.fillStyle="rgba(0,0,0,.36)";ctx.beginPath();ctx.ellipse(0,h*.22,w*.72,h*.25,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle="#101820";ctx.beginPath();ctx.roundRect(-w*.56,-h*.48,w*1.12,h*.96,5*p.scale);ctx.fill();
+        ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(-w*.48,-h*.48,w*.96,h*.91,5*p.scale);ctx.fill();
+        ctx.fillStyle="#1b303e";ctx.beginPath();ctx.roundRect(-w*.36,-h*.29,w*.72,h*.25,3*p.scale);ctx.fill();
+        ctx.fillStyle="#263e4c";ctx.beginPath();ctx.roundRect(-w*.33,h*.03,w*.66,h*.19,2*p.scale);ctx.fill();
+        ctx.strokeStyle="rgba(255,255,255,.34)";ctx.lineWidth=Math.max(.5,p.scale);
+        ctx.beginPath();ctx.moveTo(-w*.38,-h*.4);ctx.lineTo(w*.36,-h*.4);ctx.stroke();
+        ctx.fillStyle=lane<2?"#fff2c2":"#ff625f";
+        ctx.shadowColor=lane<2?"#fff0b5":"#ff3939";ctx.shadowBlur=5*p.scale;
+        ctx.fillRect(-w*.39,lane<2?-h*.47:h*.34,w*.22,Math.max(1.2,2.8*p.scale));
+        ctx.fillRect(w*.17,lane<2?-h*.47:h*.34,w*.22,Math.max(1.2,2.8*p.scale));ctx.shadowBlur=0;
+        ctx.fillStyle="#101820";ctx.fillRect(-w*.53,-h*.2,w*.08,h*.2);ctx.fillRect(w*.45,-h*.2,w*.08,h*.2);
+        ctx.restore();
+      };
+      for(const car of current.traffic){
+        const relative=car.s-current.distance;
+        if(relative<5||relative>620)continue;
+        drawTrafficCar(car.lane,relative,car.color);
+      }
+
+      // Obstacles are deliberately high-contrast and carry distance callouts.
+      for(const hazard of hazards){
+        const relative=hazard.s-current.distance;
+        if(relative<2||relative>620)continue;
+        const p=project(hazard.lane,relative);const scale=p.scale;
+        const w=(hazard.kind==="barrier"?39:21)*scale;
+        const h=(hazard.kind==="barrier"?23:31)*scale;
+        ctx.save();ctx.translate(p.x,p.y);
+        ctx.fillStyle="rgba(0,0,0,.34)";ctx.beginPath();ctx.ellipse(0,h*.42,w*.72,h*.22,0,0,Math.PI*2);ctx.fill();
+        if(hazard.kind==="barrier"){
+          ctx.fillStyle="#f3eee0";ctx.fillRect(-w/2,-h/2,w,h);
+          ctx.fillStyle="#e15f48";
+          for(let stripe=-2;stripe<=2;stripe++)ctx.fillRect(stripe*w*.22-w*.07,-h/2,w*.14,h);
+          ctx.strokeStyle="#fff";ctx.lineWidth=Math.max(1,scale);ctx.strokeRect(-w/2,-h/2,w,h);
+        }else{
+          ctx.fillStyle="#f17b32";ctx.beginPath();ctx.moveTo(0,-h*.55);ctx.lineTo(-w*.48,h*.48);ctx.lineTo(w*.48,h*.48);ctx.closePath();ctx.fill();
+          ctx.fillStyle="#fff2d4";ctx.fillRect(-w*.29,h*.05,w*.58,Math.max(1.5,3*scale));
+          ctx.fillStyle="#d85f27";ctx.fillRect(-w*.5,h*.42,w,h*.12);
         }
         ctx.restore();
-      }
-
-      // Nearby traffic uses perspective-scaled vehicle silhouettes.
-      for (const car of current.traffic) {
-        const relative = car.s - current.distance;
-        if (relative < 4 || relative > 500) continue;
-        const p = project(car.lane, relative);
-        const carW = (car.lane < 2 ? 25 : 29) * p.scale;
-        const carH = (car.lane < 2 ? 38 : 43) * p.scale;
-        ctx.save(); ctx.translate(p.x, p.y);
-        ctx.fillStyle = "#111a21";
-        ctx.beginPath(); ctx.roundRect(-carW * .58, -carH * .42, carW * 1.16, carH * .88, 4 * p.scale); ctx.fill();
-        ctx.fillStyle = car.color;
-        ctx.beginPath(); ctx.roundRect(-carW / 2, -carH / 2, carW, carH, 4 * p.scale); ctx.fill();
-        ctx.fillStyle = "#182c3a";
-        ctx.fillRect(-carW * .34, -carH * .28, carW * .68, carH * .24);
-        ctx.fillStyle = car.lane < 2 ? "#fff0b5" : "#ff7770";
-        ctx.fillRect(-carW * .36, car.lane < 2 ? -carH * .48 : carH * .38, carW * .2, 2 * p.scale);
-        ctx.fillRect(carW * .16, car.lane < 2 ? -carH * .48 : carH * .38, carW * .2, 2 * p.scale);
-        ctx.restore();
-      }
-
-      // Traffic signal ahead, drawn over the two lanes in our direction.
-      const nextSignal = signals.filter(signal => signal.s > current.distance).sort((a, b) => a.s - b.s)[0];
-      if (nextSignal && nextSignal.s - current.distance < 480) {
-        const relative = nextSignal.s - current.distance;
-        const depth = perspective(relative);
-        const y = horizon + (roadBottom - horizon) * depth;
-        const half = roadTopHalf + (roadBottomHalf - roadTopHalf) * depth;
-        const gantryW = half * .96;
-        const phase = (current.elapsed + nextSignal.s * .013) % 24;
-        const active = phase < 10 ? 2 : phase < 14 ? 1 : 0;
-        ctx.strokeStyle = "#1a252d"; ctx.lineWidth = 5 * (.35 + depth);
-        ctx.beginPath(); ctx.moveTo(center - gantryW, y - 25 * (.4 + depth)); ctx.lineTo(center + gantryW, y - 25 * (.4 + depth)); ctx.stroke();
-        for (const lane of [2, 3]) {
-          const p = project(lane, relative);
-          const radius = 5 * p.scale;
-          ctx.fillStyle = "#17232b";
-          ctx.beginPath(); ctx.roundRect(p.x - radius * 1.35, y - radius * 4.8, radius * 2.7, radius * 5.8, radius); ctx.fill();
-          ["#df5754", "#e5b34e", "#51c77d"].forEach((color, i) => {
-            ctx.fillStyle = i === active ? color : "#48535b";
-            ctx.beginPath(); ctx.arc(p.x, y - radius * 3.8 + i * radius * 1.8, radius * .62, 0, Math.PI * 2); ctx.fill();
-          });
+        if(relative<260){
+          const labelY=p.y-h*.72;
+          ctx.fillStyle="rgba(9,20,29,.82)";ctx.beginPath();ctx.roundRect(p.x-33*scale,labelY-12*scale,66*scale,15*scale,4*scale);ctx.fill();
+          ctx.fillStyle="#ffe2a4";ctx.font=`600 ${Math.max(8,9*scale)}px monospace`;ctx.textAlign="center";
+          ctx.fillText(`${Math.round(relative)}m · HAZARD`,p.x,labelY-2*scale);
         }
       }
 
-      // Subtle windshield frame and dashboard anchor the camera to the vehicle.
-      const vignette = ctx.createRadialGradient(center, height * .48, height * .12, center, height * .48, width * .72);
-      vignette.addColorStop(0, "rgba(0,0,0,0)");
-      vignette.addColorStop(1, "rgba(3,9,15,.34)");
-      ctx.fillStyle = vignette; ctx.fillRect(0, 0, width, height);
-      ctx.fillStyle = "#101a24";
-      ctx.beginPath(); ctx.moveTo(0, height); ctx.lineTo(0, height * .91); ctx.quadraticCurveTo(center, height * .84, width, height * .91); ctx.lineTo(width, height); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#253746";
-      ctx.beginPath(); ctx.moveTo(width * .35, height); ctx.quadraticCurveTo(center, height * .84, width * .65, height); ctx.closePath(); ctx.fill();
+      // Overhead signal gantry is placed at the next signal's actual route distance.
+      const nextSignal=signals.filter(signal=>signal.s>current.distance).sort((a,b)=>a.s-b.s)[0];
+      if(nextSignal&&nextSignal.s-current.distance<620){
+        const rel=nextSignal.s-current.distance;const p=project(2,rel);const span=roadAt(p.depth)*1.72;
+        const barY=p.y-27*p.scale;
+        ctx.strokeStyle="#26343c";ctx.lineWidth=4*p.scale;ctx.beginPath();ctx.moveTo(cx-span/2,barY);ctx.lineTo(cx+span/2,barY);ctx.stroke();
+        const phase=(current.elapsed+nextSignal.s*.013)%24;const active=phase<10?2:phase<14?1:0;
+        for(const lane of [2,3]){
+          const q=project(lane,rel);const r=5.4*q.scale;
+          ctx.fillStyle="#111d25";ctx.beginPath();ctx.roundRect(q.x-r*1.45,barY-r*1.3,r*2.9,r*5.8,r);ctx.fill();
+          ["#e65750","#e9b94e","#4ec58a"].forEach((c,i)=>{ctx.fillStyle=i===active?c:"#45515a";ctx.beginPath();ctx.arc(q.x,barY+r*(i-0.6)*1.8,r*.58,0,Math.PI*2);ctx.fill();});
+        }
+      }
 
-      ctx.fillStyle = "#e5edf4"; ctx.font = "600 11px monospace"; ctx.textAlign = "left";
-      ctx.fillText("FORWARD CAMERA", 16, 24);
-      ctx.fillStyle = "#b7c7d4"; ctx.font = "10px monospace";
-      ctx.fillText("LOOK-AHEAD 500 M", 16, 41);
-      ctx.textAlign = "right"; ctx.fillStyle = "#f1d477";
-      ctx.fillText("SPEED LIMIT " + SPEED_LIMIT_MPH + " MPH", width - 16, 24);
+      // Camera glass, subtle vignette and a restrained instrument-panel edge.
+      const vignette=ctx.createRadialGradient(cx,height*.46,height*.12,cx,height*.46,width*.72);
+      vignette.addColorStop(0,"rgba(2,8,14,0)");vignette.addColorStop(1,"rgba(2,8,14,.34)");
+      ctx.fillStyle=vignette;ctx.fillRect(0,0,width,height);
+      ctx.fillStyle="#111b25";ctx.beginPath();ctx.moveTo(0,height);ctx.lineTo(0,height*.925);ctx.quadraticCurveTo(cx,height*.87,width,height*.925);ctx.lineTo(width,height);ctx.closePath();ctx.fill();
+      ctx.fillStyle="#263847";ctx.beginPath();ctx.moveTo(width*.34,height);ctx.quadraticCurveTo(cx,height*.87,width*.66,height);ctx.closePath();ctx.fill();
 
-      if (current.crashed) {
-        ctx.fillStyle = "#7b1f27dd"; ctx.fillRect(width * .16, height * .42, width * .68, 54);
-        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 16px sans-serif";
-        ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE", center, height * .42 + 33);
-      } else if (!runningRef.current) {
-        ctx.fillStyle = "#07121dcc"; ctx.fillRect(width * .29, height * .44, width * .42, 40);
-        ctx.fillStyle = "#dceaf4"; ctx.textAlign = "center"; ctx.font = "600 12px sans-serif";
-        ctx.fillText(current.distance === 0 ? "PRESS PLAY TO START" : "PREVIEW PAUSED", center, height * .44 + 25);
+      // Camera status and look-ahead indicators.
+      ctx.textAlign="left";ctx.fillStyle="#eaf3f8";ctx.font="600 10px monospace";ctx.fillText("FORWARD CAMERA  /  LIVE SENSOR VIEW",16,24);
+      ctx.fillStyle="#c6d6df";ctx.font="9px monospace";ctx.fillText("LOOK-AHEAD 620 M",16,40);
+      ctx.textAlign="right";ctx.fillStyle="#ffe2a1";ctx.fillText(`SPEED LIMIT ${SPEED_LIMIT_MPH} MPH`,width-16,24);
+      const upcoming=hazards.filter(h=>h.s>current.distance).sort((a,b)=>a.s-b.s)[0];
+      if(upcoming&&upcoming.s-current.distance<620){
+        ctx.textAlign="center";ctx.fillStyle="#fff0d0";ctx.font="600 10px monospace";
+        ctx.fillText(`⚠ OBJECT AHEAD  ·  ${Math.round(upcoming.s-current.distance)} m`,cx,62);
+      }
+
+      if(current.crashed){
+        ctx.fillStyle="#7b1f27dd";ctx.fillRect(width*.16,height*.42,width*.68,54);
+        ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="700 16px sans-serif";
+        ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE",cx,height*.42+33);
+      }else if(!runningRef.current){
+        ctx.fillStyle="#07121dcc";ctx.fillRect(width*.31,height*.44,width*.38,40);
+        ctx.fillStyle="#dceaf4";ctx.textAlign="center";ctx.font="600 12px sans-serif";
+        ctx.fillText(current.distance===0?"PRESS PLAY TO START":"PREVIEW PAUSED",cx,height*.44+25);
       }
     };
 
