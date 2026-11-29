@@ -7,18 +7,23 @@ type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
 type DrivingMode = "CRUISE" | "APPROACH" | "AVOID" | "BRAKE";
 export type Destination = "walmart" | "heb";
+export type TrafficCar = { id: number; lane: number; laneTarget?: number; laneChangeCooldown?: number; s: number; speed: number; color: string };
+export type Hazard = { s: number; lane: number; kind: "barrier" | "cone" };
+export type Signal = { s: number; phase: "green" | "yellow" | "red" };
+export type SimulationTelemetry = {
+  speed: number; progress: number; elapsed: number; lane: number; signal: string;
+  collisions: number; mode: DrivingMode | "—"; distance: number;
+  traffic: TrafficCar[]; hazards: Hazard[]; signals: Signal[];
+};
 type Props = {
   destination?: Destination;
   running: boolean;
   controller: Controller;
   scenario: Scenario;
   resetToken: number;
-  onTelemetry: (value: { speed: number; progress: number; elapsed: number; lane: number; signal: string; collisions: number; mode: DrivingMode | "—" }) => void;
+  headless?: boolean;
+  onTelemetry: (value: SimulationTelemetry) => void;
 };
-
-type TrafficCar = { id: number; lane: number; laneTarget?: number; laneChangeCooldown?: number; s: number; speed: number; color: string };
-type Hazard = { s: number; lane: number; kind: "barrier" | "cone" };
-type Signal = { s: number; phase: "green" | "yellow" | "red" };
 
 const ROUTE_LENGTH = ROUTE_LENGTH_METERS;
 const routeS = routeMetersFromLegacyDistance;
@@ -29,7 +34,7 @@ const SPEED_LIMIT_MS = SPEED_LIMIT_MPH / 2.236936;
 
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)); }
 
-export default function RoadSimulation({ running, controller, scenario, resetToken, onTelemetry }: Props) {
+export default function RoadSimulation({ running, controller, scenario, resetToken, headless = false, onTelemetry }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<"top" | "front">("top");
   const viewRef = useRef<"top" | "front">("top");
@@ -1209,13 +1214,22 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         lastTelemetry = timestamp;
         const progress = getRouteProgress(current.distance);
         setHud({ speed: current.speed, distance: current.distance, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: current.mode, status: current.distance >= ROUTE_LENGTH ? "ROUTE COMPLETE" : runningRef.current ? "DRIVING" : current.distance > 0 ? "PAUSED" : "READY AT START" });
-        telemetryRef.current({ speed: current.speed, progress, elapsed: current.elapsed, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: controller === "intelligent" ? current.mode : "—" });
+        telemetryRef.current({
+          speed: current.speed, progress, elapsed: current.elapsed, lane: current.lane,
+          signal: current.signal, collisions: current.collisions,
+          mode: controller === "intelligent" ? current.mode : "—", distance: current.distance,
+          traffic: current.traffic.map((car) => ({ ...car })),
+          hazards: hazards.map((hazard) => ({ ...hazard })),
+          signals: signals.map((signal) => ({ ...signal })),
+        });
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
   }, [controller, scenario, resetToken]);
+
+  if (headless) return <canvas ref={canvasRef} aria-hidden="true" style={{ display: "block", width: 1, height: 1 }} />;
 
   return (
     <div className="road-sim-wrap">
