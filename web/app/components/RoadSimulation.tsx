@@ -34,7 +34,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
   const [view, setView] = useState<"top" | "front">("top");
   const viewRef = useRef<"top" | "front">("top");
   viewRef.current = view;
-  const stateRef = useRef({ distance: 0, speed: 0, elapsed: 0, lane: 3, laneTarget: 3, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, crashed: false, traffic: [] as TrafficCar[] });
+  const stateRef = useRef({ distance: 0, speed: 0, elapsed: 0, lane: 3, laneTarget: 3, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, traffic: [] as TrafficCar[] });
   const telemetryRef = useRef(onTelemetry);
   const runningRef = useRef(running);
   telemetryRef.current = onTelemetry;
@@ -42,7 +42,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
   const [hud, setHud] = useState({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE" as DrivingMode, status: "READY AT START" });
 
   useEffect(() => {
-    stateRef.current = { distance: 0, speed: 0, elapsed: 0, lane: 2, laneTarget: 2, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, crashed: false, traffic: [] };
+    stateRef.current = { distance: 0, speed: 0, elapsed: 0, lane: 2, laneTarget: 2, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, traffic: [] };
     setHud({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE", status: "READY AT START" });
   }, [resetToken, controller, scenario]);
 
@@ -1230,7 +1230,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         <span>{(hud.distance * 3.28084).toFixed(0)} / {(ROUTE_LENGTH * 3.28084).toFixed(0)} ft</span>
         <span>LANE {Math.round(hud.lane) + 1}</span>
         <span className={hud.signal === "RED" ? "signal-red" : hud.signal === "YELLOW" ? "signal-yellow" : "signal-green"}>SIGNAL {hud.signal}</span>
-        <span>DECISION {controller === "intelligent" ? hud.mode : "—"}</span><span>CONTACTS {hud.collisions}</span>
+        <span>DECISION {controller === "intelligent" ? hud.mode : "—"}</span><span>COLLISIONS {hud.collisions}</span>
       </div>
     </div>
   );
