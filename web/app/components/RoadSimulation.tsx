@@ -1284,7 +1284,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
     };
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
-  }, [controller, scenario, resetToken]);
+  }, [controller, scenario, resetToken, destination]);
 
   if (headless) return <canvas ref={canvasRef} aria-hidden="true" style={{ display: "block", width: 1, height: 1 }} />;
 
