@@ -29,6 +29,9 @@ function clamp(v: number, min: number, max: number) { return Math.max(min, Math.
 
 export default function RoadSimulation({ running, controller, scenario, resetToken, onTelemetry }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [view, setView] = useState<"top" | "front">("top");
+  const viewRef = useRef<"top" | "front">("top");
+  viewRef.current = view;
   const stateRef = useRef({ distance: 0, speed: 0, elapsed: 0, lane: 3, laneTarget: 3, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, crashed: false, traffic: [] as TrafficCar[] });
   const telemetryRef = useRef(onTelemetry);
   const runningRef = useRef(running);
@@ -179,7 +182,198 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       ctx.restore();
     };
 
+    const drawFrontView = () => {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const current = stateRef.current;
+      const horizon = height * 0.25;
+      const roadBottom = height * 0.96;
+      const center = width * 0.5;
+      const roadTopHalf = Math.min(width * 0.105, 105);
+      const roadBottomHalf = Math.min(width * 0.47, 470);
+      const perspective = (relative: number) => clamp(1 - Math.exp(-Math.max(0, relative) / 175), 0, 1);
+      const project = (lane: number, relative: number) => {
+        const depth = perspective(relative);
+        const roadHalf = roadTopHalf + (roadBottomHalf - roadTopHalf) * depth;
+        const y = horizon + (roadBottom - horizon) * depth;
+        const laneCenter = center - roadHalf + roadHalf * 2 * ((lane + 0.5) / 4);
+        return { x: laneCenter, y, scale: 0.2 + depth * 0.92, depth };
+      };
+      ctx.clearRect(0, 0, width, height);
+
+      const sky = ctx.createLinearGradient(0, 0, 0, height);
+      sky.addColorStop(0, "#101e2d");
+      sky.addColorStop(0.58, "#344b56");
+      sky.addColorStop(1, "#17241f");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+
+      const glow = ctx.createRadialGradient(center, horizon * 0.8, 4, center, horizon * 0.8, width * 0.55);
+      glow.addColorStop(0, "rgba(221, 204, 155, .24)");
+      glow.addColorStop(1, "rgba(221, 204, 155, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, height);
+
+      // Distant tree line and roadside lighting establish a forward-facing horizon.
+      ctx.fillStyle = "#20382f";
+      ctx.beginPath();
+      ctx.moveTo(0, horizon + 18);
+      ctx.quadraticCurveTo(width * .18, horizon - 34, width * .34, horizon + 10);
+      ctx.quadraticCurveTo(width * .54, horizon - 28, width * .72, horizon + 8);
+      ctx.quadraticCurveTo(width * .86, horizon - 20, width, horizon + 12);
+      ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
+
+      // Road shoulders and asphalt perspective.
+      ctx.fillStyle = "#65716d";
+      ctx.beginPath();
+      ctx.moveTo(center - roadTopHalf - 7, horizon);
+      ctx.lineTo(center + roadTopHalf + 7, horizon);
+      ctx.lineTo(center + roadBottomHalf + 18, roadBottom);
+      ctx.lineTo(center - roadBottomHalf - 18, roadBottom);
+      ctx.closePath(); ctx.fill();
+      const asphalt = ctx.createLinearGradient(0, horizon, 0, roadBottom);
+      asphalt.addColorStop(0, "#343d43");
+      asphalt.addColorStop(.55, "#303941");
+      asphalt.addColorStop(1, "#242d34");
+      ctx.fillStyle = asphalt;
+      ctx.beginPath();
+      ctx.moveTo(center - roadTopHalf, horizon);
+      ctx.lineTo(center + roadTopHalf, horizon);
+      ctx.lineTo(center + roadBottomHalf, roadBottom);
+      ctx.lineTo(center - roadBottomHalf, roadBottom);
+      ctx.closePath(); ctx.fill();
+
+      // Lane markings converge at the vanishing point.
+      for (let lane = 0; lane <= 4; lane++) {
+        const topX = center - roadTopHalf + (roadTopHalf * 2 * lane / 4);
+        const bottomX = center - roadBottomHalf + (roadBottomHalf * 2 * lane / 4);
+        ctx.strokeStyle = lane === 2 ? "#e8c96c" : "#dce3e5";
+        ctx.lineWidth = lane === 2 ? 2.5 : 1.5;
+        ctx.setLineDash(lane === 2 ? [] : [18, 17]);
+        ctx.beginPath(); ctx.moveTo(topX, horizon); ctx.lineTo(bottomX, roadBottom); ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#d9c36e";
+      ctx.lineWidth = 3;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(center + side * (roadTopHalf - 2), horizon);
+        ctx.lineTo(center + side * (roadBottomHalf - 3), roadBottom);
+        ctx.stroke();
+      }
+
+      // Receding roadside lamps with warm pools of light.
+      for (let i = 0; i < 7; i++) {
+        const depth = ((i * 0.19 + (current.distance * .0018)) % 1);
+        const y = horizon + depth * (roadBottom - horizon) * .92;
+        const scale = .25 + depth * .9;
+        for (const side of [-1, 1]) {
+          const x = center + side * (roadTopHalf + 18 + (roadBottomHalf - roadTopHalf + 34) * depth);
+          ctx.strokeStyle = "#26343a";
+          ctx.lineWidth = 2.5 * scale;
+          ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 34 * scale); ctx.lineTo(x - side * 9 * scale, y - 42 * scale); ctx.stroke();
+          ctx.fillStyle = "rgba(255, 220, 151, .75)";
+          ctx.shadowColor = "#ffd18a"; ctx.shadowBlur = 12 * scale;
+          ctx.beginPath(); ctx.arc(x - side * 9 * scale, y - 42 * scale, 2.6 * scale, 0, Math.PI * 2); ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+      }
+
+      // Fixed hazards remain aligned to the same route coordinates as top-down mode.
+      for (const hazard of hazards) {
+        const relative = hazard.s - current.distance;
+        if (relative < 2 || relative > 520) continue;
+        const p = project(hazard.lane, relative);
+        const w = (hazard.kind === "barrier" ? 30 : 18) * p.scale;
+        const h = (hazard.kind === "barrier" ? 16 : 23) * p.scale;
+        ctx.save(); ctx.translate(p.x, p.y);
+        if (hazard.kind === "barrier") {
+          ctx.fillStyle = "#f4f1e8"; ctx.fillRect(-w / 2, -h / 2, w, h);
+          ctx.fillStyle = "#df6a48";
+          for (let stripe = -1; stripe <= 1; stripe++) ctx.fillRect(stripe * w * .29 - w * .09, -h / 2, w * .18, h);
+          ctx.strokeStyle = "#fff1ce"; ctx.lineWidth = 1; ctx.strokeRect(-w / 2, -h / 2, w, h);
+        } else {
+          ctx.fillStyle = "#f5a14e";
+          ctx.beginPath(); ctx.moveTo(0, -h / 2); ctx.lineTo(-w / 2, h / 2); ctx.lineTo(w / 2, h / 2); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#fff1d0"; ctx.fillRect(-w * .24, h * .12, w * .48, Math.max(1, h * .12));
+        }
+        ctx.restore();
+      }
+
+      // Nearby traffic uses perspective-scaled vehicle silhouettes.
+      for (const car of current.traffic) {
+        const relative = car.s - current.distance;
+        if (relative < 4 || relative > 500) continue;
+        const p = project(car.lane, relative);
+        const carW = (car.lane < 2 ? 25 : 29) * p.scale;
+        const carH = (car.lane < 2 ? 38 : 43) * p.scale;
+        ctx.save(); ctx.translate(p.x, p.y);
+        ctx.fillStyle = "#111a21";
+        ctx.beginPath(); ctx.roundRect(-carW * .58, -carH * .42, carW * 1.16, carH * .88, 4 * p.scale); ctx.fill();
+        ctx.fillStyle = car.color;
+        ctx.beginPath(); ctx.roundRect(-carW / 2, -carH / 2, carW, carH, 4 * p.scale); ctx.fill();
+        ctx.fillStyle = "#182c3a";
+        ctx.fillRect(-carW * .34, -carH * .28, carW * .68, carH * .24);
+        ctx.fillStyle = car.lane < 2 ? "#fff0b5" : "#ff7770";
+        ctx.fillRect(-carW * .36, car.lane < 2 ? -carH * .48 : carH * .38, carW * .2, 2 * p.scale);
+        ctx.fillRect(carW * .16, car.lane < 2 ? -carH * .48 : carH * .38, carW * .2, 2 * p.scale);
+        ctx.restore();
+      }
+
+      // Traffic signal ahead, drawn over the two lanes in our direction.
+      const nextSignal = signals.filter(signal => signal.s > current.distance).sort((a, b) => a.s - b.s)[0];
+      if (nextSignal && nextSignal.s - current.distance < 480) {
+        const relative = nextSignal.s - current.distance;
+        const depth = perspective(relative);
+        const y = horizon + (roadBottom - horizon) * depth;
+        const half = roadTopHalf + (roadBottomHalf - roadTopHalf) * depth;
+        const gantryW = half * .96;
+        const phase = (current.elapsed + nextSignal.s * .013) % 24;
+        const active = phase < 10 ? 2 : phase < 14 ? 1 : 0;
+        ctx.strokeStyle = "#1a252d"; ctx.lineWidth = 5 * (.35 + depth);
+        ctx.beginPath(); ctx.moveTo(center - gantryW, y - 25 * (.4 + depth)); ctx.lineTo(center + gantryW, y - 25 * (.4 + depth)); ctx.stroke();
+        for (const lane of [2, 3]) {
+          const p = project(lane, relative);
+          const radius = 5 * p.scale;
+          ctx.fillStyle = "#17232b";
+          ctx.beginPath(); ctx.roundRect(p.x - radius * 1.35, y - radius * 4.8, radius * 2.7, radius * 5.8, radius); ctx.fill();
+          ["#df5754", "#e5b34e", "#51c77d"].forEach((color, i) => {
+            ctx.fillStyle = i === active ? color : "#48535b";
+            ctx.beginPath(); ctx.arc(p.x, y - radius * 3.8 + i * radius * 1.8, radius * .62, 0, Math.PI * 2); ctx.fill();
+          });
+        }
+      }
+
+      // Subtle windshield frame and dashboard anchor the camera to the vehicle.
+      const vignette = ctx.createRadialGradient(center, height * .48, height * .12, center, height * .48, width * .72);
+      vignette.addColorStop(0, "rgba(0,0,0,0)");
+      vignette.addColorStop(1, "rgba(3,9,15,.34)");
+      ctx.fillStyle = vignette; ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = "#101a24";
+      ctx.beginPath(); ctx.moveTo(0, height); ctx.lineTo(0, height * .91); ctx.quadraticCurveTo(center, height * .84, width, height * .91); ctx.lineTo(width, height); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#253746";
+      ctx.beginPath(); ctx.moveTo(width * .35, height); ctx.quadraticCurveTo(center, height * .84, width * .65, height); ctx.closePath(); ctx.fill();
+
+      ctx.fillStyle = "#e5edf4"; ctx.font = "600 11px monospace"; ctx.textAlign = "left";
+      ctx.fillText("FORWARD CAMERA", 16, 24);
+      ctx.fillStyle = "#b7c7d4"; ctx.font = "10px monospace";
+      ctx.fillText("LOOK-AHEAD 500 M", 16, 41);
+      ctx.textAlign = "right"; ctx.fillStyle = "#f1d477";
+      ctx.fillText("SPEED LIMIT " + SPEED_LIMIT_MPH + " MPH", width - 16, 24);
+
+      if (current.crashed) {
+        ctx.fillStyle = "#7b1f27dd"; ctx.fillRect(width * .16, height * .42, width * .68, 54);
+        ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 16px sans-serif";
+        ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE", center, height * .42 + 33);
+      } else if (!runningRef.current) {
+        ctx.fillStyle = "#07121dcc"; ctx.fillRect(width * .29, height * .44, width * .42, 40);
+        ctx.fillStyle = "#dceaf4"; ctx.textAlign = "center"; ctx.font = "600 12px sans-serif";
+        ctx.fillText(current.distance === 0 ? "PRESS PLAY TO START" : "PREVIEW PAUSED", center, height * .44 + 25);
+      }
+    };
+
     const draw = () => {
+      if (viewRef.current === "front") { drawFrontView(); return; }
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
       const d = Math.min(width, 960);
@@ -798,6 +992,10 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
 
   return (
     <div className="road-sim-wrap">
+      <div className="road-view-switch" role="group" aria-label="Simulation camera view">
+        <button type="button" className={view === "top" ? "active" : ""} aria-pressed={view === "top"} onClick={() => setView("top")}>TOP VIEW</button>
+        <button type="button" className={view === "front" ? "active" : ""} aria-pressed={view === "front"} onClick={() => setView("front")}>FRONT VIEW</button>
+      </div>
       <canvas ref={canvasRef} className="road-sim-canvas" aria-label="Animated four-lane autonomous driving preview. The ego vehicle travels forward from start, traffic flows in both directions, and signal and obstacle behavior is visualized." />
       <div className="road-sim-hud">
         <span className="road-hud-status"><i className={hud.status === "DRIVING" ? "road-hud-dot active" : "road-hud-dot"} />{hud.status}</span>
