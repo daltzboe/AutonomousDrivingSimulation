@@ -430,7 +430,7 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       const targetZ = egoZ;
       if (cameraModeRef.current === "driver") {
         // First-person windshield position: close to the steering wheel, with the hood kept out of frame.
-        driverCamera.position.set(laneX(data.lane), 1.52, targetZ + 0.15);
+        driverCamera.position.set(laneX(data.lane), 1.30, targetZ + 0.15);
         driverCamera.lookAt(new THREE.Vector3(laneX(data.lane) + Math.sin(yaw) * 28, 1.48 + pitch * 24, targetZ - 90));
         renderer.render(scene, driverCamera);
       } else {
