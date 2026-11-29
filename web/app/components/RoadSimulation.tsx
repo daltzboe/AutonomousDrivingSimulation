@@ -336,13 +336,22 @@ export default function RoadSimulation({ running, controller, scenario, destinat
           }
         }
         // Roadside trees and utility poles add depth without obscuring the road.
-        for (let mark = Math.ceil(current.distance / 52) * 52 + 24; mark < current.distance + 420; mark += 52) {
+        for (let mark = Math.ceil(current.distance / 150) * 150 + 65; mark < current.distance + 420; mark += 150) {
           for (const side of [-1, 1]) {
-            const point = projectPoint(mark, side * 10.5);
+            const point = projectPoint(mark, side * 11.5);
             if (point.forward < 0 || point.forward > 420) continue;
             const scale = point.scale;
-            ctx.fillStyle = "#554635"; ctx.fillRect(point.x - 2 * scale, point.y - 17 * scale, 4 * scale, 18 * scale);
-            ctx.fillStyle = "#31583d"; ctx.beginPath(); ctx.arc(point.x, point.y - 22 * scale, 11 * scale, 0, Math.PI * 2); ctx.fill();
+            const w = Math.max(8, 31 * scale);
+            const h = Math.max(7, 24 * scale);
+            ctx.fillStyle = "rgba(0,0,0,.2)";
+            ctx.fillRect(point.x - w * .58, point.y - 2, w * 1.16, 3 * scale);
+            ctx.fillStyle = side < 0 ? "#9a9885" : "#87999b";
+            ctx.fillRect(point.x - w / 2, point.y - h, w, h);
+            ctx.fillStyle = "#334d5b";
+            ctx.fillRect(point.x - w * .32, point.y - h * .72, w * .2, h * .2);
+            ctx.fillRect(point.x + w * .12, point.y - h * .72, w * .2, h * .2);
+            ctx.fillStyle = "#594b3b";
+            ctx.fillRect(point.x - w * .08, point.y - h * .35, w * .16, h * .35);
           }
         }
         // Traffic is rendered in route coordinates, so it follows bends too.
@@ -361,11 +370,11 @@ export default function RoadSimulation({ running, controller, scenario, destinat
           ctx.fillStyle = "#183044"; ctx.fillRect(point.x - w * .26, point.y - h * .2, w * .52, h * .28);
           ctx.fillStyle = "#fff0bc"; ctx.fillRect(point.x - w * .3, point.y - h * .43, w * .15, Math.max(1, h * .04));
           ctx.fillRect(point.x + w * .15, point.y - h * .43, w * .15, Math.max(1, h * .04));
-          if (ahead < 175 && w > 8) {
-            ctx.strokeStyle = "#58cdff"; ctx.lineWidth = 1.5; ctx.strokeRect(point.x - w * .6, point.y - h * .6, w * 1.2, h * 1.2);
-            ctx.fillStyle = "#0b2234"; ctx.fillRect(point.x - w * .6, point.y - h * .9, Math.max(48, w * 1.2), 12);
-            ctx.fillStyle = "#a9e8ff"; ctx.font = "8px monospace"; ctx.textAlign = "left";
-            ctx.fillText("VEHICLE " + Math.round(ahead) + "m", point.x - w * .52, point.y - h * .66);
+          // Keep traffic readable as vehicles; avoid floating diagnostic boxes
+          // that obscure the windshield view. A small distance cue is enough.
+          if (ahead < 120 && w > 10) {
+            ctx.fillStyle = "rgba(8,20,30,.78)";
+            ctx.beginPath(); ctx.arc(point.x, point.y - h * .62, 3, 0, Math.PI * 2); ctx.fill();
           }
         }
         // Hazards are projected onto the curved road and highlighted for perception.
