@@ -35,7 +35,7 @@ export default function RoadSimulation({ running, controller, scenario, destinat
   const runningRef = useRef(running);
   telemetryRef.current = onTelemetry;
   runningRef.current = running;
-  const [hud, setHud] = useState<HudState>({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE", status: "READY AT START", turn: "RIGHT", street: "Commerce Street", turnDistance: 470 });
+  const [hud, setHud] = useState<HudState>({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE", status: "READY AT START", turn: "RIGHT", street: "Commerce Street", turnDistance: 360 });
   const [viewMode, setViewMode] = useState<"top" | "driver">("driver");
   const viewModeRef = useRef<"top" | "driver">("driver");
   viewModeRef.current = viewMode;
@@ -97,8 +97,8 @@ export default function RoadSimulation({ running, controller, scenario, destinat
     // Build a deterministic route centerline once per destination. Each turn
     // eases through a 130 m arc instead of snapping the road to a new heading.
     const routeTurns = destination === "walmart"
-      ? [{ s: 470, direction: 1, label: "RIGHT", street: "Commerce Street" }, { s: 1110, direction: -1, label: "LEFT", street: "Market Road" }]
-      : [{ s: 470, direction: -1, label: "LEFT", street: "Commerce Street" }, { s: 1110, direction: 1, label: "RIGHT", street: "Market Road" }];
+      ? [{ s: 360, direction: 1, label: "RIGHT", street: "Commerce Street" }, { s: 1040, direction: -1, label: "LEFT", street: "Market Road" }]
+      : [{ s: 360, direction: -1, label: "LEFT", street: "Commerce Street" }, { s: 1040, direction: 1, label: "RIGHT", street: "Market Road" }];
     const smoothStep = (value: number) => { const t = clamp(value, 0, 1); return t * t * (3 - 2 * t); };
     const routeHeadingAt = (distance: number) => routeTurns.reduce((heading, turn) =>
       heading + turn.direction * Math.PI / 2 * smoothStep((distance - (turn.s - 65)) / 130), 0);
@@ -310,19 +310,19 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         ctx.setLineDash([]);
         // Small storefronts, offices and houses create a recognizable town setting.
         const buildingColors = ["#b9a58d", "#8e9eaa", "#c2b8a0", "#a7b4a0", "#9cabb8"];
-        for (let mark = Math.ceil(current.distance / 170) * 170 + 80; mark < current.distance + 430; mark += 170) {
-          const base = projectPoint(mark, 19);
-          const opposite = projectPoint(mark + 35, -19);
+        for (let mark = Math.ceil(current.distance / 130) * 130 + 70; mark < current.distance + 430; mark += 130) {
+          const base = projectPoint(mark, 9.5);
+          const opposite = projectPoint(mark + 18, -9.5);
           for (const [point, side] of [[base, 1], [opposite, -1]] as const) {
             if (point.forward < 0 || point.forward > 420) continue;
             const scale = point.scale;
-            const w = Math.max(4, 16 * scale);
-            const h = Math.max(4, 18 * scale);
+            const w = Math.max(5, 26 * scale);
+            const h = Math.max(5, 24 * scale);
             const x = point.x + side * w * .55;
             const y = point.y - h;
             ctx.fillStyle = "rgba(0,0,0,.2)";
             ctx.fillRect(x - w * .58, point.y - 2, w * 1.16, 4 * scale);
-            ctx.fillStyle = buildingColors[Math.floor(mark / 170) % buildingColors.length];
+            ctx.fillStyle = buildingColors[Math.floor(mark / 130) % buildingColors.length];
             ctx.fillRect(x - w / 2, y, w, h);
             ctx.fillStyle = "#66594c";
             ctx.beginPath(); ctx.moveTo(x - w * .58, y); ctx.lineTo(x, y - h * .34); ctx.lineTo(x + w * .58, y); ctx.closePath(); ctx.fill();
