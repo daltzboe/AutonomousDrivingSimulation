@@ -10,7 +10,7 @@ import {
 
 test("route length is exactly one international mile", () => {
   assert.equal(ROUTE_LENGTH_METERS, 1609.344);
-  assert.equal(ROUTE_LENGTH_METERS * 3.28084, 5280, "route should display 5,280 feet");
+  assert.ok(Math.abs(ROUTE_LENGTH_METERS * 3.28084 - 5280) < 0.001, "route should display 5,280 feet within rounding tolerance");
 });
 
 test("legacy scenario coordinates map to the one-mile route", () => {
