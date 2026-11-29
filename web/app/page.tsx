@@ -153,7 +153,7 @@ export default function Dashboard() {
                 <span className="destination-symbol">R</span><span className="destination-copy"><strong>UTSA Recreation Center</strong><small>Main Campus · Recreation & Wellness</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "utsa-rec" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
               </button>
               <button type="button" className={"destination-card " + (destination === "utsa-downtown" ? "selected" : "")} aria-pressed={destination === "utsa-downtown"} onClick={() => { setDestination("utsa-downtown"); reset(); }}>
-                <span className="destination-symbol heb-symbol">D</span><span className="destination-copy"><strong>UTSA Downtown Campus</strong><small>Downtown San Antonio · Main Campus departure</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "utsa-downtown" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
+                <span className="destination-symbol downtown-symbol">D</span><span className="destination-copy"><strong>UTSA Downtown Campus</strong><small>Downtown San Antonio · Main Campus departure</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "utsa-downtown" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
               </button>
             </div>
           </div>
