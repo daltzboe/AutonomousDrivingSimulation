@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import RoadEnvironment3D from "../components/RoadEnvironment3D";
-import RoadSimulation, { SPEED_LIMIT_MPH, type SimulationTelemetry } from "../components/RoadSimulation";
+import RoadSimulation, { DESTINATION_LABELS, SPEED_LIMIT_MPH, type Destination, type SimulationTelemetry } from "../components/RoadSimulation";
 
 type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
@@ -16,6 +16,7 @@ export default function EnvironmentPreviewPage() {
   const [cameraMode, setCameraMode] = useState<"driver" | "surround">("driver");
   const [controller, setController] = useState<Controller>("intelligent");
   const [scenario, setScenario] = useState<Scenario>("center");
+  const [destination, setDestination] = useState<Destination>("utsa-rec");
   const [running, setRunning] = useState(false);
   const [resetToken, setResetToken] = useState(0);
   const [telemetry, setTelemetry] = useState<SimulationTelemetry>(initialTelemetry);
@@ -47,7 +48,7 @@ export default function EnvironmentPreviewPage() {
             <span style={{ color: "#8fc7a9", font: "9px monospace" }}>● WEBGL PREVIEW</span>
           </div>
           <div style={{ height: "min(68vh, 680px)", minHeight: 390, position: "relative", background: "#9db7c7" }}>
-            <RoadEnvironment3D cameraMode={cameraMode} snapshot={telemetry} />
+            <RoadEnvironment3D cameraMode={cameraMode} snapshot={telemetry} destination={destination} />
             <div style={{ position: "absolute", left: 14, bottom: 14, padding: "9px 11px", borderRadius: 6, background: "rgba(7,15,22,.72)", color: "#dce8f0", font: "10px monospace", pointerEvents: "none" }}>
               {cameraMode === "driver" ? "WINDSHIELD VIEW · APPROACHING TRAFFIC & OBSTACLES" : "SURROUND VIEW · OUTSIDE VEHICLE FOLLOW · DRAG TO LOOK"}
             </div>
@@ -59,6 +60,7 @@ export default function EnvironmentPreviewPage() {
             </div>
             <button type="button" onClick={() => { if (telemetry.progress >= 100) resetSimulation(); setRunning((value) => !value); }} style={{ background: running ? "#29404c" : "#246da7", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>{running ? "Ⅱ Pause driving" : telemetry.progress >= 100 ? "↻ Run again" : "▶ Start driving"}</button>
             <button type="button" onClick={resetSimulation} style={{ background: "#172635", color: "#dce8f0", border: "1px solid #405366", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>↺ Reset</button>
+            <label style={{ color: "#91a0af", fontSize: 10 }}>DESTINATION <select value={destination} onChange={(event) => { setDestination(event.target.value as Destination); resetSimulation(); }} style={{ display: "block", marginTop: 5, background: "#101a25", color: "#e8eef5", border: "1px solid #405366", borderRadius: 4, padding: "7px" }}><option value="utsa-rec">UTSA Recreation Center</option><option value="utsa-downtown">UTSA Downtown Campus</option></select></label>
             <label style={{ color: "#91a0af", fontSize: 10 }}>CONTROLLER <select value={controller} onChange={(event) => { setController(event.target.value as Controller); resetSimulation(); }} style={{ display: "block", marginTop: 5, background: "#101a25", color: "#e8eef5", border: "1px solid #405366", borderRadius: 4, padding: "7px" }}><option value="baseline">Baseline</option><option value="safety">Safety</option><option value="steering">Steering</option><option value="intelligent">Intelligent</option></select></label>
             <label style={{ color: "#91a0af", fontSize: 10 }}>SCENARIO <select value={scenario} onChange={(event) => { setScenario(event.target.value as Scenario); resetSimulation(); }} style={{ display: "block", marginTop: 5, background: "#101a25", color: "#e8eef5", border: "1px solid #405366", borderRadius: 4, padding: "7px" }}><option value="clear">Clear road</option><option value="center">Center obstacle</option><option value="edge">Lane-edge obstacle</option><option value="outside">Outside-lane obstacle</option><option value="multiple">Multiple obstacles</option></select></label>
             <span style={{ color: "#8999a9", fontSize: 11 }}>{telemetry.progress.toFixed(1)}% · {(telemetry.speed * 2.236936).toFixed(1)} mph · LIMIT {SPEED_LIMIT_MPH} MPH · {telemetry.mode}</span>
@@ -91,9 +93,9 @@ export default function EnvironmentPreviewPage() {
           ].map(([label, value]) => <div key={label} style={{ background: "#111c28", border: "1px solid #263747", borderRadius: 7, padding: 12 }}><div style={{ color: "#7f91a3", font: "9px monospace" }}>{label}</div><strong style={{ display: "block", marginTop: 6, fontSize: 16 }}>{value}</strong></div>)}
         </section>
         <div style={{ position: "fixed", left: -10, bottom: 0, width: 1, height: 1, overflow: "hidden", opacity: 0, pointerEvents: "none" }} aria-hidden="true">
-          <RoadSimulation headless running={running} controller={controller} scenario={scenario} resetToken={resetToken} onTelemetry={(value) => { setTelemetry(value); if (value.progress >= 100) setRunning(false); }} />
+          <RoadSimulation headless running={running} controller={controller} scenario={scenario} destination={destination} resetToken={resetToken} onTelemetry={(value) => { setTelemetry(value); if (value.progress >= 100) setRunning(false); }} />
         </div>
-        <p style={{ color: "#687b8e", fontSize: 10, marginTop: 18, lineHeight: 1.6 }}>The 3D page uses the same browser simulation engine as the original 2D dashboard. Physics, controller decisions, route progress, traffic and hazards remain shared; the two camera modes only change how the live scene is viewed.</p>
+        <p style={{ color: "#687b8e", fontSize: 10, marginTop: 18, lineHeight: 1.6 }}>START: UTSA MAIN CAMPUS · DESTINATION: {DESTINATION_LABELS[destination]}. The 3D page uses the same browser simulation engine as the original 2D dashboard. Physics, controller decisions, route progress, traffic and hazards remain shared; the two camera modes only change how the live scene is viewed.</p>
       </div>
     </main>
   );
