@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { SimulationTelemetry } from "./RoadSimulation";
 
 type CameraMode = "driver" | "top";
-type Props = { cruising: boolean; cameraMode: CameraMode; snapshot: SimulationTelemetry };
+type Props = { cameraMode: CameraMode; snapshot: SimulationTelemetry };
 
 function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "grass") {
   const canvas = document.createElement("canvas");
@@ -63,12 +63,10 @@ function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "gra
   return texture;
 }
 
-export default function RoadEnvironment3D({ cruising, cameraMode, snapshot }: Props) {
+export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const cruiseRef = useRef(cruising);
   const cameraModeRef = useRef(cameraMode);
   const snapshotRef = useRef(snapshot);
-  useEffect(() => { cruiseRef.current = cruising; }, [cruising]);
   useEffect(() => { cameraModeRef.current = cameraMode; }, [cameraMode]);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
 
