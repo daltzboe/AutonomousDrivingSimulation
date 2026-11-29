@@ -11,12 +11,14 @@
   "dependencies": {
     "next": "15.5.29",
     "react": "19.1.1",
-    "react-dom": "19.1.1"
+    "react-dom": "19.1.1",
+    "three": "^0.180.0"
   },
   "devDependencies": {
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "@types/three": "^0.180.0"
   }
 }
