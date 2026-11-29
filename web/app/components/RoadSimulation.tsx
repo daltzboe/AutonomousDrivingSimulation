@@ -265,14 +265,14 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         sky.addColorStop(0, "#7898b2"); sky.addColorStop(.62, "#b9c8ca"); sky.addColorStop(1, "#d9d2bd");
         ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
         // Layered suburban skyline and green verges.
-        ctx.fillStyle = "#738d79";
+        ctx.fillStyle = "#85877e";
         ctx.beginPath(); ctx.moveTo(0, horizon);
         for (let x = 0; x <= width + 30; x += 30) {
           const y = horizon * (.86 + Math.sin(x * .012) * .07 + Math.sin(x * .031) * .035);
           ctx.lineTo(x, y);
         }
         ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#496b51"; ctx.fillRect(0, horizon * 1.2, width, height);
+        ctx.fillStyle = "#74766f"; ctx.fillRect(0, horizon * 1.2, width, height);
         // Road shoulder and asphalt follow the same curved route samples.
         const leftEdge: { x: number; y: number; scale: number; roadScale: number }[] = [];
         const rightEdge: { x: number; y: number; scale: number; roadScale: number }[] = [];
