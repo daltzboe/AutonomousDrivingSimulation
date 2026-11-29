@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 
 type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
+export type Destination = "walmart" | "heb";
 type DrivingMode = "CRUISE" | "APPROACH" | "AVOID" | "BRAKE";
 type Props = {
   running: boolean;
   controller: Controller;
   scenario: Scenario;
+  destination: Destination;
   resetToken: number;
   onTelemetry: (value: { speed: number; progress: number; elapsed: number; lane: number; signal: string; collisions: number; mode: DrivingMode | "—" }) => void;
 };
@@ -17,7 +19,7 @@ type TrafficCar = { id: number; lane: number; laneTarget?: number; laneChangeCoo
 type Hazard = { s: number; lane: number; kind: "barrier" | "cone" };
 type Signal = { s: number; phase: "green" | "yellow" | "red" };
 
-const ROUTE_LENGTH = 2100;
+const ROUTE_LENGTH = 1609.344;
 const LANE_WIDTH = 3.6;
 const COLORS = ["#e1a45e", "#a8b9c9", "#d86f72", "#7f9bd6", "#a5c88d", "#b5a0d6"];
 const SPEED_LIMIT_MPH = 45;
@@ -25,7 +27,7 @@ const SPEED_LIMIT_MS = SPEED_LIMIT_MPH / 2.236936;
 
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)); }
 
-export default function RoadSimulation({ running, controller, scenario, resetToken, onTelemetry }: Props) {
+export default function RoadSimulation({ running, controller, scenario, destination, resetToken, onTelemetry }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef({ distance: 0, speed: 0, elapsed: 0, lane: 3, laneTarget: 3, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, crashed: false, traffic: [] as TrafficCar[] });
   const telemetryRef = useRef(onTelemetry);
@@ -33,7 +35,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
   telemetryRef.current = onTelemetry;
   runningRef.current = running;
   const [hud, setHud] = useState({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE" as DrivingMode, status: "READY AT START" });
-  const [viewMode, setViewMode] = useState<"top" | "driver">("top");
+  const [viewMode, setViewMode] = useState<"top" | "driver">("driver");
   const viewModeRef = useRef<"top" | "driver">("top");
   viewModeRef.current = viewMode;
 
@@ -59,11 +61,11 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
 
     const createWorld = () => {
       hazards = [];
-      if (scenario === "center") hazards.push({ s: 280, lane: 3, kind: "barrier" }, { s: 780, lane: 2, kind: "cone" }, { s: 1450, lane: 3, kind: "barrier" });
-      if (scenario === "edge") hazards.push({ s: 340, lane: 3, kind: "cone" }, { s: 720, lane: 2, kind: "barrier" }, { s: 1320, lane: 2, kind: "cone" });
-      if (scenario === "outside") hazards.push({ s: 430, lane: 1, kind: "barrier" }, { s: 850, lane: 0, kind: "cone" }, { s: 1580, lane: 3, kind: "barrier" });
-      if (scenario === "multiple") hazards.push({ s: 360, lane: 2, kind: "barrier" }, { s: 760, lane: 2, kind: "cone" }, { s: 1160, lane: 2, kind: "barrier" }, { s: 1540, lane: 2, kind: "cone" }, { s: 1880, lane: 2, kind: "barrier" });
-      signals = [360, 780, 1200, 1640, 1940].map((distance, i) => ({ s: distance, phase: i % 3 === 0 ? "red" : "green" }));
+      if (scenario === "center") hazards.push({ s: 220, lane: 3, kind: "barrier" }, { s: 610, lane: 2, kind: "cone" }, { s: 1160, lane: 3, kind: "barrier" });
+      if (scenario === "edge") hazards.push({ s: 260, lane: 3, kind: "cone" }, { s: 650, lane: 2, kind: "barrier" }, { s: 1190, lane: 2, kind: "cone" });
+      if (scenario === "outside") hazards.push({ s: 320, lane: 1, kind: "barrier" }, { s: 720, lane: 0, kind: "cone" }, { s: 1320, lane: 3, kind: "barrier" });
+      if (scenario === "multiple") hazards.push({ s: 220, lane: 2, kind: "barrier" }, { s: 500, lane: 2, kind: "cone" }, { s: 790, lane: 2, kind: "barrier" }, { s: 1080, lane: 2, kind: "cone" }, { s: 1390, lane: 2, kind: "barrier" });
+      signals = [300, 620, 940, 1240, 1490].map((distance, i) => ({ s: distance, phase: i % 3 === 0 ? "red" : "green" }));
       // Start with a balanced stream of traffic in every lane. Vehicles are
       // staggered longitudinally so the road feels populated without spawning
       // cars on top of one another or immediately in the ego vehicle's path.
@@ -90,6 +92,41 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       midRouteTrafficAdded = false;
     };
     createWorld();
+
+    // Build a deterministic route centerline once per destination. Each turn
+    // eases through a 130 m arc instead of snapping the road to a new heading.
+    const routeTurns = destination === "walmart"
+      ? [{ s: 470, direction: 1, label: "RIGHT", street: "Commerce Street" }, { s: 1110, direction: -1, label: "LEFT", street: "Market Road" }]
+      : [{ s: 470, direction: -1, label: "LEFT", street: "Commerce Street" }, { s: 1110, direction: 1, label: "RIGHT", street: "Market Road" }];
+    const smoothStep = (value: number) => { const t = clamp(value, 0, 1); return t * t * (3 - 2 * t); };
+    const routeHeadingAt = (distance: number) => routeTurns.reduce((heading, turn) =>
+      heading + turn.direction * Math.PI / 2 * smoothStep((distance - (turn.s - 65)) / 130), 0);
+    const routePath: { s: number; x: number; y: number; heading: number }[] = [];
+    let routeX = 0;
+    let routeY = 0;
+    let previousHeading = 0;
+    for (let distance = 0; distance <= ROUTE_LENGTH + 2; distance += 2) {
+      const heading = routeHeadingAt(distance);
+      if (distance > 0) {
+        const midHeading = (previousHeading + heading) / 2;
+        routeX += Math.sin(midHeading) * 2;
+        routeY += Math.cos(midHeading) * 2;
+      }
+      routePath.push({ s: distance, x: routeX, y: routeY, heading });
+      previousHeading = heading;
+    }
+    const routePose = (distance: number) => {
+      const bounded = clamp(distance, 0, ROUTE_LENGTH);
+      const index = Math.min(routePath.length - 2, Math.floor(bounded / 2));
+      const a = routePath[index];
+      const b = routePath[index + 1];
+      const t = clamp((bounded - a.s) / (b.s - a.s), 0, 1);
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        heading: a.heading + (b.heading - a.heading) * t,
+      };
+    };
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -194,187 +231,188 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       ctx.clearRect(0, 0, width, height);
 
       if (viewModeRef.current === "driver") {
-        // Road-level perspective camera: four lanes, roadside depth, traffic,
-        // hazards and traffic signals are projected from the same simulation state.
-        const horizon = height * 0.27;
-        const centerX = width * 0.5 - ((current.lane - 1.5) / 2) * width * 0.69 * 0.78;
-        const roadTopHalf = width * 0.075;
-        const roadBottomHalf = width * 0.69;
-        const roadBottom = height * 1.12;
-        const sky = ctx.createLinearGradient(0, 0, 0, horizon * 1.5);
-        sky.addColorStop(0, "#91b5c5"); sky.addColorStop(0.72, "#c4d0c8"); sky.addColorStop(1, "#d6d0b8");
+        // Windshield camera follows the route centerline through each turn.
+        const horizon = height * 0.25;
+        const roadTopHalf = width * 0.065;
+        const roadBottomHalf = width * 0.66;
+        const roadBottom = height * 1.08;
+        const camera = routePose(current.distance);
+        const roadHalfAt = (p: number) => roadTopHalf + (roadBottomHalf - roadTopHalf) * p;
+        const projectPoint = (worldS: number, lateral = 0) => {
+          const pose = routePose(worldS);
+          const worldX = pose.x + Math.cos(pose.heading) * lateral;
+          const worldY = pose.y - Math.sin(pose.heading) * lateral;
+          const dx = worldX - camera.x;
+          const dy = worldY - camera.y;
+          const forward = dx * Math.sin(camera.heading) + dy * Math.cos(camera.heading);
+          const side = dx * Math.cos(camera.heading) - dy * Math.sin(camera.heading);
+          const depth = clamp(1 - forward / 420, 0, 1);
+          const p = depth * depth;
+          const half = roadHalfAt(p);
+          return {
+            x: width * 0.5 + side * (half / 7.2),
+            y: horizon + (roadBottom - horizon) * p,
+            p,
+            scale: half / 7.2,
+            forward,
+          };
+        };
+        const sky = ctx.createLinearGradient(0, 0, 0, horizon * 1.8);
+        sky.addColorStop(0, "#7898b2"); sky.addColorStop(.62, "#b9c8ca"); sky.addColorStop(1, "#d9d2bd");
         ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
-        // Distant tree line and rolling roadside terrain.
-        ctx.fillStyle = "#718d72";
-        ctx.beginPath(); ctx.moveTo(0, horizon * 1.02);
-        for (let x = 0; x <= width + 40; x += 40) {
-          const y = horizon * (0.91 + Math.sin(x * 0.018) * 0.055 + Math.sin(x * 0.043) * 0.025);
+        // Layered suburban skyline and green verges.
+        ctx.fillStyle = "#738d79";
+        ctx.beginPath(); ctx.moveTo(0, horizon);
+        for (let x = 0; x <= width + 30; x += 30) {
+          const y = horizon * (.86 + Math.sin(x * .012) * .07 + Math.sin(x * .031) * .035);
           ctx.lineTo(x, y);
         }
         ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#536e51"; ctx.fillRect(0, horizon * 1.12, width, height);
-        const roadHalfAt = (p: number) => roadTopHalf + (roadBottomHalf - roadTopHalf) * p;
-        const roadLeft = (p: number) => centerX - roadHalfAt(p);
-        const roadRight = (p: number) => centerX + roadHalfAt(p);
-        // Road shoulder, asphalt and edge rumble strips.
-        ctx.fillStyle = "#b5ad8b";
-        ctx.beginPath(); ctx.moveTo(roadLeft(0) - 12, horizon); ctx.lineTo(roadRight(0) + 12, horizon);
-        ctx.lineTo(roadRight(1) + 28, roadBottom); ctx.lineTo(roadLeft(1) - 28, roadBottom); ctx.closePath(); ctx.fill();
-        const asphalt = ctx.createLinearGradient(0, horizon, 0, height);
-        asphalt.addColorStop(0, "#50585d"); asphalt.addColorStop(1, "#252d33");
-        ctx.fillStyle = asphalt;
-        ctx.beginPath(); ctx.moveTo(roadLeft(0), horizon); ctx.lineTo(roadRight(0), horizon);
-        ctx.lineTo(roadRight(1), roadBottom); ctx.lineTo(roadLeft(1), roadBottom); ctx.closePath(); ctx.fill();
-        // Fine road texture and subtle tire-wear tracks.
-        ctx.strokeStyle = "rgba(225,232,229,.055)"; ctx.lineWidth = 1;
-        for (let i = 0; i < 34; i++) {
-          const y = horizon + (height - horizon) * (i / 34);
-          const p = clamp((y - horizon) / (roadBottom - horizon), 0, 1);
-          ctx.beginPath(); ctx.moveTo(roadLeft(p) + 4, y); ctx.lineTo(roadRight(p) - 4, y); ctx.stroke();
+        ctx.fillStyle = "#496b51"; ctx.fillRect(0, horizon * 1.2, width, height);
+        // Road shoulder and asphalt follow the same curved route samples.
+        const leftEdge: { x: number; y: number }[] = [];
+        const rightEdge: { x: number; y: number }[] = [];
+        for (let ahead = 420; ahead >= 0; ahead -= 10) {
+          const leftPoint = projectPoint(current.distance + ahead, -7.2);
+          const rightPoint = projectPoint(current.distance + ahead, 7.2);
+          leftEdge.push(leftPoint); rightEdge.push(rightPoint);
         }
-        // Four lanes: two oncoming lanes to the left and two travel lanes to the right.
+        ctx.fillStyle = "#b5ad8b";
+        ctx.beginPath();
+        leftEdge.forEach((point, index) => index ? ctx.lineTo(point.x - 10 * point.scale / 10, point.y) : ctx.moveTo(point.x - 10 * point.scale / 10, point.y));
+        rightEdge.slice().reverse().forEach(point => ctx.lineTo(point.x + 10 * point.scale / 10, point.y));
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#343d43";
+        ctx.beginPath();
+        leftEdge.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+        rightEdge.slice().reverse().forEach(point => ctx.lineTo(point.x, point.y));
+        ctx.closePath(); ctx.fill();
+        const asphalt = ctx.createLinearGradient(0, horizon, 0, height);
+        asphalt.addColorStop(0, "#555f64"); asphalt.addColorStop(1, "#202a31");
+        ctx.fillStyle = asphalt;
+        ctx.beginPath();
+        leftEdge.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+        rightEdge.slice().reverse().forEach(point => ctx.lineTo(point.x, point.y));
+        ctx.closePath(); ctx.fill();
+        // Lane markings bend with the road and remain aligned to the route.
         for (let divider = 1; divider < 4; divider++) {
-          const offset = (divider / 4 - 0.5) * 2;
           ctx.beginPath();
-          ctx.moveTo(centerX + offset * roadTopHalf, horizon);
-          ctx.lineTo(centerX + offset * roadBottomHalf, roadBottom);
-          if (divider === 2) {
-            ctx.strokeStyle = "#e9c85e"; ctx.lineWidth = 4; ctx.setLineDash([]);
-          } else {
-            ctx.strokeStyle = "rgba(245,246,235,.86)"; ctx.lineWidth = 2;
-            ctx.setLineDash([Math.max(5, height * .025), Math.max(7, height * .035)]);
+          for (let ahead = 420; ahead >= 0; ahead -= 8) {
+            const point = projectPoint(current.distance + ahead, (divider - 2) * LANE_WIDTH);
+            if (ahead === 420) ctx.moveTo(point.x, point.y); else ctx.lineTo(point.x, point.y);
           }
-          ctx.stroke();
+          ctx.strokeStyle = divider === 2 ? "#e9c85e" : "rgba(245,246,235,.82)";
+          ctx.lineWidth = divider === 2 ? 3 : 2;
+          ctx.setLineDash(divider === 2 ? [] : [13, 15]); ctx.stroke();
         }
         ctx.setLineDash([]);
-        for (const side of [-1, 1]) {
-          ctx.strokeStyle = "#f1e7c4"; ctx.lineWidth = 3;
-          ctx.beginPath(); ctx.moveTo(centerX + side * roadTopHalf, horizon);
-          ctx.lineTo(centerX + side * roadBottomHalf, roadBottom); ctx.stroke();
-        }
-        const project = (ahead: number) => {
-          const depth = clamp(1 - ahead / 390, 0, 1);
-          const p = depth * depth;
-          return { p, y: horizon + (roadBottom - horizon) * p, scale: 0.13 + p * 1.18 };
-        };
-        const laneX = (lane: number, p: number) => {
-          const offset = (lane - 1.5) / 2;
-          return centerX + offset * roadHalfAt(p) * 0.78;
-        };
-        // Roadside trees and reflector posts create strong forward motion cues.
-        for (let i = 0; i < 13; i++) {
-          const ahead = 360 - i * 30 - (current.distance % 30);
-          const p = project(ahead);
-          const scale = p.scale;
-          for (const side of [-1, 1]) {
-            const x = centerX + side * (roadHalfAt(p.p) + 22 * scale);
-            const y = p.y;
-            ctx.fillStyle = "#554635";
-            ctx.fillRect(x - 3 * scale, y - 20 * scale, 6 * scale, 24 * scale);
-            ctx.fillStyle = i % 2 ? "#31543b" : "#3c6544";
-            ctx.beginPath(); ctx.arc(x, y - 25 * scale, 14 * scale, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = "#d8d0a0";
-            ctx.fillRect(centerX + side * (roadHalfAt(p.p) + 5 * scale) - 1.5 * scale, y - 5 * scale, 3 * scale, 9 * scale);
+        // Small storefronts, offices and houses create a recognizable town setting.
+        const buildingColors = ["#b9a58d", "#8e9eaa", "#c2b8a0", "#a7b4a0", "#9cabb8"];
+        for (let mark = Math.ceil(current.distance / 170) * 170 + 80; mark < current.distance + 430; mark += 170) {
+          const base = projectPoint(mark, 19);
+          const opposite = projectPoint(mark + 35, -19);
+          for (const [point, side] of [[base, 1], [opposite, -1]] as const) {
+            if (point.forward < 0 || point.forward > 420) continue;
+            const scale = point.scale;
+            const w = Math.max(4, 16 * scale);
+            const h = Math.max(4, 18 * scale);
+            const x = point.x + side * w * .55;
+            const y = point.y - h;
+            ctx.fillStyle = "rgba(0,0,0,.2)";
+            ctx.fillRect(x - w * .58, point.y - 2, w * 1.16, 4 * scale);
+            ctx.fillStyle = buildingColors[Math.floor(mark / 170) % buildingColors.length];
+            ctx.fillRect(x - w / 2, y, w, h);
+            ctx.fillStyle = "#66594c";
+            ctx.beginPath(); ctx.moveTo(x - w * .58, y); ctx.lineTo(x, y - h * .34); ctx.lineTo(x + w * .58, y); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = "#344c5d";
+            ctx.fillRect(x - w * .32, y + h * .24, w * .2, h * .2);
+            ctx.fillRect(x + w * .12, y + h * .24, w * .2, h * .2);
+            ctx.fillStyle = "#574638";
+            ctx.fillRect(x - w * .09, y + h * .62, w * .18, h * .38);
           }
         }
-        // Traffic vehicles occupy their real lanes and grow as they approach.
+        // Roadside trees and utility poles add depth without obscuring the road.
+        for (let mark = Math.ceil(current.distance / 52) * 52 + 24; mark < current.distance + 420; mark += 52) {
+          for (const side of [-1, 1]) {
+            const point = projectPoint(mark, side * 10.5);
+            if (point.forward < 0 || point.forward > 420) continue;
+            const scale = point.scale;
+            ctx.fillStyle = "#554635"; ctx.fillRect(point.x - 2 * scale, point.y - 17 * scale, 4 * scale, 18 * scale);
+            ctx.fillStyle = "#31583d"; ctx.beginPath(); ctx.arc(point.x, point.y - 22 * scale, 11 * scale, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        // Traffic is rendered in route coordinates, so it follows bends too.
         for (const car of current.traffic) {
           const ahead = car.s - current.distance;
-          if (ahead < -22 || ahead > 390) continue;
-          const p = project(ahead);
-          const x = laneX(car.lane, p.p);
-          const w = Math.max(5, lanePx * 0.46 * p.scale);
+          if (ahead < -20 || ahead > 420) continue;
+          const point = projectPoint(car.s, (car.lane - 1.5) * LANE_WIDTH);
+          const w = Math.max(5, 24 * point.scale / 7.2);
           const h = w * 1.55;
-          ctx.fillStyle = "rgba(0,0,0,.34)";
-          ctx.beginPath(); ctx.ellipse(x, p.y + h * .34, w * .62, h * .2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "rgba(0,0,0,.35)";
+          ctx.beginPath(); ctx.ellipse(point.x, point.y + h * .3, w * .65, h * .2, 0, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = car.color;
-          ctx.beginPath(); ctx.moveTo(x - w * .43, p.y + h * .48); ctx.lineTo(x - w * .34, p.y - h * .34);
-          ctx.quadraticCurveTo(x, p.y - h * .58, x + w * .34, p.y - h * .34);
-          ctx.lineTo(x + w * .43, p.y + h * .48); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = "#192f40"; ctx.fillRect(x - w * .27, p.y - h * .2, w * .54, h * .28);
-          if (ahead < 175 && w > 9) {
-            ctx.strokeStyle = "rgba(88,205,255,.92)"; ctx.lineWidth = Math.max(1, 1.4 * p.scale);
-            ctx.strokeRect(x - w * .62, p.y - h * .62, w * 1.24, h * 1.22);
-            ctx.fillStyle = "rgba(8,25,38,.82)";
-            ctx.fillRect(x - w * .62, p.y - h * .88, Math.max(54, w * 1.24), 13 * p.scale);
-            ctx.fillStyle = "#a9e8ff"; ctx.font = "bold " + Math.max(7, 8 * p.scale) + "px monospace";
-            ctx.textAlign = "left"; ctx.fillText("VEHICLE " + Math.round(ahead) + "m", x - w * .55, p.y - h * .68);
+          ctx.beginPath(); ctx.moveTo(point.x - w * .42, point.y + h * .48); ctx.lineTo(point.x - w * .34, point.y - h * .34);
+          ctx.quadraticCurveTo(point.x, point.y - h * .58, point.x + w * .34, point.y - h * .34);
+          ctx.lineTo(point.x + w * .42, point.y + h * .48); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = "#183044"; ctx.fillRect(point.x - w * .26, point.y - h * .2, w * .52, h * .28);
+          ctx.fillStyle = "#fff0bc"; ctx.fillRect(point.x - w * .3, point.y - h * .43, w * .15, Math.max(1, h * .04));
+          ctx.fillRect(point.x + w * .15, point.y - h * .43, w * .15, Math.max(1, h * .04));
+          if (ahead < 175 && w > 8) {
+            ctx.strokeStyle = "#58cdff"; ctx.lineWidth = 1.5; ctx.strokeRect(point.x - w * .6, point.y - h * .6, w * 1.2, h * 1.2);
+            ctx.fillStyle = "#0b2234"; ctx.fillRect(point.x - w * .6, point.y - h * .9, Math.max(48, w * 1.2), 12);
+            ctx.fillStyle = "#a9e8ff"; ctx.font = "8px monospace"; ctx.textAlign = "left";
+            ctx.fillText("VEHICLE " + Math.round(ahead) + "m", point.x - w * .52, point.y - h * .66);
           }
-          ctx.fillStyle = "#fff0bc"; ctx.fillRect(x - w * .32, p.y - h * .43, w * .16, Math.max(1, h * .035));
-          ctx.fillRect(x + w * .16, p.y - h * .43, w * .16, Math.max(1, h * .035));
         }
-        // Cones and barriers sit on the road surface and scale with distance.
+        // Hazards are projected onto the curved road and highlighted for perception.
         for (const hazard of hazards) {
           const ahead = hazard.s - current.distance;
-          if (ahead < 0 || ahead > 390) continue;
-          const p = project(ahead);
-          const x = laneX(hazard.lane, p.p);
-          const size = Math.max(3, 13 * p.scale);
+          if (ahead < 0 || ahead > 420) continue;
+          const point = projectPoint(hazard.s, (hazard.lane - 1.5) * LANE_WIDTH);
+          const size = Math.max(3, 12 * point.scale / 7.2);
           ctx.fillStyle = "rgba(0,0,0,.28)";
-          ctx.beginPath(); ctx.ellipse(x, p.y + size * .45, size * .85, size * .22, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(point.x, point.y + size * .4, size, size * .22, 0, 0, Math.PI * 2); ctx.fill();
           if (ahead < 190 && size > 5) {
-            ctx.strokeStyle = "#ffb36d"; ctx.lineWidth = Math.max(1, 1.5 * p.scale);
-            ctx.strokeRect(x - size * 1.5, p.y - size * 1.4, size * 3, size * 2.5);
-            ctx.fillStyle = "rgba(43,22,12,.88)";
-            ctx.fillRect(x - size * 1.5, p.y - size * 2.15, Math.max(58, size * 3), 13 * p.scale);
-            ctx.fillStyle = "#ffd1a6"; ctx.font = "bold " + Math.max(7, 8 * p.scale) + "px monospace";
-            ctx.textAlign = "left"; ctx.fillText("HAZARD " + Math.round(ahead) + "m", x - size * 1.35, p.y - size * 1.55);
+            ctx.strokeStyle = "#ffb36d"; ctx.lineWidth = 1.5;
+            ctx.strokeRect(point.x - size * 1.5, point.y - size * 1.5, size * 3, size * 2.5);
+            ctx.fillStyle = "#382114"; ctx.fillRect(point.x - size * 1.5, point.y - size * 2.25, Math.max(56, size * 3), 12);
+            ctx.fillStyle = "#ffd1a6"; ctx.font = "8px monospace"; ctx.textAlign = "left";
+            ctx.fillText("HAZARD " + Math.round(ahead) + "m", point.x - size * 1.35, point.y - size * 1.65);
           }
           if (hazard.kind === "cone") {
-            ctx.fillStyle = "#f28b36"; ctx.beginPath();
-            ctx.moveTo(x, p.y - size); ctx.lineTo(x - size * .65, p.y + size * .48);
-            ctx.lineTo(x + size * .65, p.y + size * .48); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = "#fff0d5"; ctx.fillRect(x - size * .35, p.y + size * .02, size * .7, Math.max(1, size * .12));
+            ctx.fillStyle = "#f28b36"; ctx.beginPath(); ctx.moveTo(point.x, point.y - size);
+            ctx.lineTo(point.x - size * .65, point.y + size * .48); ctx.lineTo(point.x + size * .65, point.y + size * .48); ctx.closePath(); ctx.fill();
           } else {
-            ctx.fillStyle = "#d85b45"; ctx.fillRect(x - size * 1.3, p.y - size * .35, size * 2.6, size * .8);
-            ctx.fillStyle = "#f4d5a0"; ctx.fillRect(x - size, p.y - size * .12, size * .42, size * .18);
-            ctx.fillRect(x + size * .55, p.y - size * .12, size * .42, size * .18);
+            ctx.fillStyle = "#d85b45"; ctx.fillRect(point.x - size * 1.3, point.y - size * .35, size * 2.6, size * .8);
+            ctx.fillStyle = "#f4d5a0"; ctx.fillRect(point.x - size, point.y - size * .12, size * .42, size * .18);
+            ctx.fillRect(point.x + size * .55, point.y - size * .12, size * .42, size * .18);
           }
         }
-        // Traffic light is projected ahead, matching the signal state used by the controller.
+        // Project the next traffic signal and a speed-limit board.
         const nextSignal = signals.filter(signal => signal.s >= current.distance).sort((a, b) => a.s - b.s)[0];
-        if (nextSignal) {
-          const ahead = nextSignal.s - current.distance;
-          if (ahead < 390) {
-            const p = project(ahead);
-            const x = centerX + roadHalfAt(p.p) * .78 + 16 * p.scale;
-            const y = p.y - 34 * p.scale;
-            ctx.strokeStyle = "#343b3e"; ctx.lineWidth = Math.max(2, 3 * p.scale);
-            ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + 30 * p.scale); ctx.stroke();
-            ctx.fillStyle = "#20282d"; ctx.fillRect(x - 7 * p.scale, y - 20 * p.scale, 14 * p.scale, 28 * p.scale);
-            const lamp = nextSignal.phase;
-            ctx.fillStyle = lamp === "red" ? "#ff4d4d" : "#3d4b4c";
-            ctx.beginPath(); ctx.arc(x, y - 14 * p.scale, 3.5 * p.scale, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = lamp === "yellow" ? "#ffd34d" : "#4a5553";
-            ctx.beginPath(); ctx.arc(x, y - 6 * p.scale, 3.5 * p.scale, 0, Math.PI * 2); ctx.fill();
-            ctx.fillStyle = lamp === "green" ? "#45df8b" : "#4a5553";
-            ctx.beginPath(); ctx.arc(x, y + 2 * p.scale, 3.5 * p.scale, 0, Math.PI * 2); ctx.fill();
-          }
+        if (nextSignal && nextSignal.s - current.distance < 420) {
+          const point = projectPoint(nextSignal.s, 8.5);
+          ctx.strokeStyle = "#30383b"; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(point.x, point.y - 38 * point.scale / 7.2); ctx.lineTo(point.x, point.y); ctx.stroke();
+          ctx.fillStyle = "#20282d"; ctx.fillRect(point.x - 7, point.y - 48 * point.scale / 7.2, 14, 30);
+          const lamps = [nextSignal.phase === "red" ? "#ff4d4d" : "#4a5553", nextSignal.phase === "yellow" ? "#ffd34d" : "#4a5553", nextSignal.phase === "green" ? "#45df8b" : "#4a5553"];
+          lamps.forEach((color, index) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(point.x, point.y - 42 + index * 10, 3, 0, Math.PI * 2); ctx.fill(); });
         }
-        // Roadside speed-limit sign.
-        const signP = project(115);
-        const signX = centerX + roadHalfAt(signP.p) + 30 * signP.scale;
-        const signY = signP.y - 22 * signP.scale;
-        ctx.strokeStyle = "#e7e8df"; ctx.lineWidth = Math.max(2, 4 * signP.scale);
-        ctx.beginPath(); ctx.moveTo(signX, signY + 15 * signP.scale); ctx.lineTo(signX, signY + 42 * signP.scale); ctx.stroke();
-        ctx.fillStyle = "#f8f8f2"; ctx.beginPath(); ctx.roundRect(signX - 15 * signP.scale, signY - 4 * signP.scale, 30 * signP.scale, 23 * signP.scale, 2 * signP.scale); ctx.fill();
-        ctx.strokeStyle = "#c94747"; ctx.lineWidth = Math.max(1, 2 * signP.scale); ctx.stroke();
-        ctx.fillStyle = "#26333b"; ctx.font = `bold ${Math.max(7, 10 * signP.scale)}px sans-serif`;
-        ctx.textAlign = "center"; ctx.fillText("45", signX, signY + 12 * signP.scale);
-        // Small hood edge gives a believable eye-level viewpoint without a dashboard overlay.
-        const hood = ctx.createLinearGradient(0, height * .91, 0, height);
-        hood.addColorStop(0, "rgba(16,30,43,0)"); hood.addColorStop(1, "rgba(12,22,32,.94)");
-        ctx.fillStyle = hood; ctx.fillRect(0, height * .91, width, height * .09);
-        ctx.fillStyle = "#eaf1f5"; ctx.font = "10px monospace"; ctx.textAlign = "left";
-        ctx.fillText("DRIVER VIEW  /  FORWARD ROAD", 14, 22);
-        ctx.fillStyle = "#f1d477"; ctx.textAlign = "right";
-        ctx.fillText("SPEED LIMIT 45 MPH", width - 14, 22);
-        ctx.fillStyle = "#eaf1f5"; ctx.textAlign = "left";
-        ctx.fillText(`VELOCITY ${Math.round(current.speed * 2.236936)} MPH`, 14, 39);
+        const speedSign = projectPoint(current.distance + 125, 10.5);
+        ctx.fillStyle = "#f8f8f2"; ctx.beginPath(); ctx.arc(speedSign.x, speedSign.y - 18, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#d84d4d"; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = "#26333b"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "center"; ctx.fillText("45", speedSign.x, speedSign.y - 15);
+        // A subtle hood edge anchors the scene to a driver's eye line.
+        const hood = ctx.createLinearGradient(0, height * .83, 0, height);
+        hood.addColorStop(0, "rgba(16,30,43,0)"); hood.addColorStop(1, "rgba(12,22,32,.92)");
+        ctx.fillStyle = hood; ctx.fillRect(0, height * .83, width, height * .17);
+        ctx.fillStyle = "#f1d477"; ctx.font = "10px monospace"; ctx.textAlign = "left";
+        ctx.fillText(destination === "walmart" ? "NAVIGATION  /  WALMART" : "NAVIGATION  /  H-E-B", 16, 24);
+        ctx.fillStyle = "#eaf1f5"; ctx.textAlign = "right";
+        ctx.fillText("SPEED LIMIT 45 MPH", width - 16, 24);
         if (current.crashed) {
-          ctx.fillStyle = "#8c252ddd"; ctx.fillRect(width * .16, height * .42, width * .68, 48);
+          ctx.fillStyle = "#8c252ddd"; ctx.fillRect(width * .14, height * .4, width * .72, 50);
           ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 15px sans-serif";
-          ctx.fillText("COLLISION DETECTED  ·  RESET TO CONTINUE", width / 2, height * .42 + 29);
+          ctx.fillText("COLLISION DETECTED  ·  RESET TO CONTINUE", width / 2, height * .4 + 30);
         }
         return;
       }
@@ -635,6 +673,8 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
              (c.laneTarget !== undefined && Math.round(c.laneTarget) === egoLane)))
           .sort((a, b) => a.s - b.s)[0];
         const upcomingSignal = signals.find(signal => signal.s >= current.distance && signal.s - current.distance < 110);
+        const upcomingTurn = routeTurns.find(turn => turn.s >= current.distance);
+        const distanceToTurn = upcomingTurn ? upcomingTurn.s - current.distance : Infinity;
         let brake = false;
         let desiredLane = current.laneTarget;
         let targetSpeed = Math.min(SPEED_LIMIT_MS, controller === "safety" ? 16 : controller === "baseline" ? 20 : 19);
@@ -681,6 +721,18 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
             frontGap > frontSafeGap && rearGap > rearSafeGap;
         };
 
+        // Prepare for the selected route's next turn: move into the correct
+        // travel lane early and reduce speed before entering the curved section.
+        if (upcomingTurn && distanceToTurn < 145 && distanceToTurn > 12) {
+          const turnLane = upcomingTurn.direction > 0 ? 3 : 2;
+          if (egoLane !== turnLane && laneIsSafe(turnLane, Math.max(35, current.speed * 2.2))) {
+            desiredLane = turnLane;
+          }
+          if (distanceToTurn < 105) {
+            targetSpeed = Math.min(targetSpeed, 8.5);
+            brake = current.speed > 8.5;
+          }
+        }
         const obstacleGap = aheadHazard ? aheadHazard.s - current.distance : Infinity;
         const carGap = sameLaneTraffic ? sameLaneTraffic.s - current.distance : Infinity;
         const obstacleManeuverDistance = Math.max(125, current.speed * 5.2);
@@ -1000,29 +1052,36 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       if (timestamp - lastTelemetry > 160) {
         lastTelemetry = timestamp;
         const progress = Math.min(100, current.distance / ROUTE_LENGTH * 100);
-        setHud({ speed: current.speed, distance: current.distance, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: current.mode, status: current.crashed ? "COLLISION · RESET" : current.distance >= ROUTE_LENGTH ? "ROUTE COMPLETE" : runningRef.current ? "DRIVING" : current.distance > 0 ? "PAUSED" : "READY AT START" });
+        const nextTurn = routeTurns.find(turn => turn.s >= current.distance);
+        setHud({ speed: current.speed, distance: current.distance, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: current.mode, status: current.crashed ? "COLLISION · RESET" : current.distance >= ROUTE_LENGTH ? "ARRIVED" : runningRef.current ? "DRIVING" : current.distance > 0 ? "PAUSED" : "READY AT START", turn: nextTurn ? nextTurn.label : "ARRIVE", street: nextTurn?.street ?? destination.toUpperCase(), turnDistance: nextTurn ? Math.max(0, nextTurn.s - current.distance) : 0 });
         telemetryRef.current({ speed: current.speed, progress, elapsed: current.elapsed, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: controller === "intelligent" ? current.mode : "—" });
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(frame); observer.disconnect(); };
-  }, [controller, scenario, resetToken]);
+  }, [controller, scenario, destination, resetToken]);
 
   return (
-    <div className="road-sim-wrap">
+    <div className={"road-sim-wrap " + (viewMode === "driver" ? "cockpit-mode" : "topdown-mode")}>
+      {viewMode === "driver" && <div className="driver-nav-banner"><span className="nav-turn-icon">{hud.turn === "LEFT" ? "↰" : hud.turn === "RIGHT" ? "↱" : "✓"}</span><div><small>NEXT MANEUVER · {destination === "walmart" ? "WALMART" : "H-E-B"}</small><strong>{hud.status === "ARRIVED" ? "You have arrived" : hud.turn === "ARRIVE" ? "Continue to destination" : "Turn " + hud.turn + " onto " + hud.street}</strong></div><b>{hud.status === "ARRIVED" ? "ARRIVED" : Math.round(hud.turnDistance * 3.28084) + " FT"}</b></div>}
       <div className="road-view-switch" role="group" aria-label="Simulation camera view">
         <button type="button" className={viewMode === "top" ? "active" : ""} aria-pressed={viewMode === "top"} onClick={() => setViewMode("top")}>Top view</button>
         <button type="button" className={viewMode === "driver" ? "active" : ""} aria-pressed={viewMode === "driver"} onClick={() => setViewMode("driver")}>Driver view</button>
       </div>
       <canvas ref={canvasRef} className="road-sim-canvas" aria-label={viewMode === "top" ? "Top-down four-lane autonomous driving simulation." : "Forward-facing driver camera perspective of the road."} />
+      {viewMode === "driver" && <div className="cockpit-dashboard">
+        <div className="cockpit-wheel"><div className="wheel-ring"><div className="wheel-hub">AV</div></div><small>STEERING</small></div>
+        <div className="cockpit-gauges"><div className="gauge"><small>SPEED</small><strong>{(hud.speed * 2.236936).toFixed(0)}<em>MPH</em></strong><i><span style={{ width: Math.min(100, hud.speed / SPEED_LIMIT_MS * 100) + "%" }} /></i></div><div className="gauge"><small>GEAR</small><strong>{hud.status === "ARRIVED" ? "P" : hud.speed > .4 ? "D" : "D"}</strong><em>{hud.status === "ARRIVED" ? "PARKED" : "AUTONOMOUS"}</em></div><div className="gauge"><small>ROUTE REMAINING</small><strong>{Math.max(0, (ROUTE_LENGTH - hud.distance) * 3.28084).toFixed(0)}<em>FT</em></strong><i><span style={{ width: Math.min(100, hud.distance / ROUTE_LENGTH * 100) + "%" }} /></i></div></div>
+        <div className="cockpit-assist"><small>AUTONOMY STATUS</small><strong>{hud.status === "ARRIVED" ? "ARRIVED" : hud.status === "COLLISION · RESET" ? "SAFETY STOP" : hud.mode}</strong><span>{hud.signal} SIGNAL · LANE {Math.round(hud.lane) + 1}</span></div>
+      </div>}
       <div className="road-sim-hud">
         <span className="road-hud-status"><i className={hud.status === "DRIVING" ? "road-hud-dot active" : "road-hud-dot"} />{hud.status}</span>
         <span>{(hud.speed * 2.236936).toFixed(0)} mph</span>
-        <span>{(hud.distance * 3.28084).toFixed(0)} / {(ROUTE_LENGTH * 3.28084).toFixed(0)} ft</span>
+        <span>{(hud.distance * 3.28084).toFixed(0)} / 5,280 ft</span>
         <span>LANE {Math.round(hud.lane) + 1}</span>
         <span className={hud.signal === "RED" ? "signal-red" : hud.signal === "YELLOW" ? "signal-yellow" : "signal-green"}>SIGNAL {hud.signal}</span>
-        <span>DECISION {controller === "intelligent" ? hud.mode : "—"}</span><span>CONTACTS {hud.collisions}</span>
+        <span>DECISION {controller === "intelligent" ? hud.mode : "—"}</span><span>CONTACTS {hud.collisions}</span><span>{destination === "walmart" ? "DESTINATION WALMART" : "DESTINATION H-E-B"}</span>
       </div>
     </div>
   );
