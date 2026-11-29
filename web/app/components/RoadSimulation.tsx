@@ -6,7 +6,7 @@ import { clampRouteDistance, getRouteProgress, isOncomingLane, routeMetersFromLe
 type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
 type DrivingMode = "CRUISE" | "APPROACH" | "AVOID" | "BRAKE";
-export type Destination = "walmart" | "heb";
+export type Destination = "utsa-rec" | "utsa-downtown";
 export type TrafficCar = { id: number; lane: number; laneTarget?: number; laneChangeCooldown?: number; s: number; speed: number; color: string };
 export type Hazard = { s: number; lane: number; kind: "barrier" | "cone" };
 export type Signal = { s: number; phase: "green" | "yellow" | "red" };
@@ -30,11 +30,15 @@ const routeS = routeMetersFromLegacyDistance;
 const LANE_WIDTH = 3.6;
 const COLORS = ["#e1a45e", "#a8b9c9", "#d86f72", "#7f9bd6", "#a5c88d", "#b5a0d6"];
 export const SPEED_LIMIT_MPH = 45;
+export const DESTINATION_LABELS: Record<Destination, string> = {
+  "utsa-rec": "UTSA Recreation Center",
+  "utsa-downtown": "UTSA Downtown Campus",
+};
 const SPEED_LIMIT_MS = SPEED_LIMIT_MPH / 2.236936;
 
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)); }
 
-export default function RoadSimulation({ running, controller, scenario, resetToken, headless = false, onTelemetry }: Props) {
+export default function RoadSimulation({ destination = "utsa-rec", running, controller, scenario, resetToken, headless = false, onTelemetry }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [view, setView] = useState<"top" | "front">("top");
   const viewRef = useRef<"top" | "front">("top");
@@ -49,7 +53,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
   useEffect(() => {
     stateRef.current = { distance: 0, speed: 0, elapsed: 0, lane: 2, laneTarget: 2, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, traffic: [] };
     setHud({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE", status: "READY AT START" });
-  }, [resetToken, controller, scenario]);
+  }, [resetToken, controller, scenario, destination]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -578,6 +582,29 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       ctx.fillStyle = "#ffe2a1";
       ctx.fillText("SPEED LIMIT " + SPEED_LIMIT_MPH + " MPH", width - 16, 40);
 
+      // Destination marker appears ahead during the final approach.
+      const remainingToArrival = ROUTE_LENGTH - current.distance;
+      if (remainingToArrival >= 0 && remainingToArrival < lookAhead) {
+        const marker = project(3, remainingToArrival);
+        const markerScale = Math.max(0.45, marker.scale);
+        const markerWidth = 154 * markerScale;
+        const markerHeight = 48 * markerScale;
+        const markerX = xAtBoundary(4, marker.depth) + 30 * markerScale;
+        const markerY = marker.y - 66 * markerScale;
+        ctx.fillStyle = "#173d35";
+        ctx.fillRect(markerX - markerWidth / 2, markerY - markerHeight / 2, markerWidth, markerHeight);
+        ctx.strokeStyle = "#e4d9a4";
+        ctx.lineWidth = Math.max(1, 2 * markerScale);
+        ctx.strokeRect(markerX - markerWidth / 2, markerY - markerHeight / 2, markerWidth, markerHeight);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#f3d77d";
+        ctx.font = "bold " + Math.max(7, 9 * markerScale) + "px sans-serif";
+        ctx.fillText("ARRIVED AT", markerX, markerY - 3 * markerScale);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold " + Math.max(7, 10 * markerScale) + "px sans-serif";
+        ctx.fillText(destination === "utsa-rec" ? "UTSA REC CENTER" : "UTSA DOWNTOWN", markerX, markerY + 12 * markerScale);
+      }
+
       // A restrained windshield vignette preserves contrast without shrinking
       // the road or making the scene feel like a distant spectator camera.
       const vignette = ctx.createRadialGradient(cx, height * .48, height * .12, cx, height * .48, width * .78);
@@ -586,7 +613,17 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       ctx.fillStyle = vignette;
       ctx.fillRect(0, 0, width, height);
 
-      if (!runningRef.current) {
+      if (current.distance >= ROUTE_LENGTH) {
+        rounded(width * .22, height * .39, width * .56, 76, 10, "rgba(7,24,30,.92)");
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#f1d77c";
+        ctx.font = "bold 12px monospace";
+        ctx.fillText("DESTINATION REACHED", cx, height * .39 + 25);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 17px sans-serif";
+        ctx.fillText("ARRIVED AT " + (destination === "utsa-rec" ? "UTSA RECREATION CENTER" : "UTSA DOWNTOWN CAMPUS"), cx, height * .39 + 52);
+      }
+      if (!runningRef.current && current.distance < ROUTE_LENGTH) {
         rounded(width * .34, height * .45, width * .32, 38, 8, "rgba(7,18,29,.82)");
         ctx.fillStyle = "#e3edf4";
         ctx.textAlign = "center";
@@ -831,7 +868,27 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       ctx.fillText("4-LANE TWO-WAY ROAD", 14, 22);
       ctx.fillStyle = "#aab9c7"; ctx.fillText((Math.max(0, ROUTE_LENGTH - current.distance) * 3.28084).toFixed(0) + " FT TO FINISH", 14, 40);
       ctx.textAlign = "right"; ctx.fillStyle = "#9fb4c5"; ctx.fillText("← ONCOMING  |  YOUR DIRECTION →", width - 14, 22);
-      if (!runningRef.current) {
+      const topRemaining = ROUTE_LENGTH - current.distance;
+      if (topRemaining >= 0 && topRemaining < height / pxPerMeter) {
+        const signY = egoY - topRemaining * pxPerMeter;
+        const signX = left + roadWidth + 30;
+        ctx.fillStyle = "#173d35";
+        ctx.fillRect(signX - 68, signY - 23, 136, 46);
+        ctx.strokeStyle = "#e4d9a4"; ctx.lineWidth = 2; ctx.strokeRect(signX - 68, signY - 23, 136, 46);
+        ctx.textAlign = "center"; ctx.fillStyle = "#f3d77d"; ctx.font = "bold 9px sans-serif";
+        ctx.fillText("ARRIVED AT", signX, signY - 4);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 10px sans-serif";
+        ctx.fillText(destination === "utsa-rec" ? "UTSA REC CENTER" : "UTSA DOWNTOWN", signX, signY + 12);
+      }
+      if (current.distance >= ROUTE_LENGTH) {
+        ctx.fillStyle = "#071a20ee"; ctx.fillRect(width * 0.16, height * 0.39, width * 0.68, 78);
+        ctx.strokeStyle = "#b6a56f"; ctx.lineWidth = 2; ctx.strokeRect(width * 0.16, height * 0.39, width * 0.68, 78);
+        ctx.textAlign = "center"; ctx.fillStyle = "#f1d77c"; ctx.font = "bold 12px monospace";
+        ctx.fillText("DESTINATION REACHED", width / 2, height * 0.39 + 27);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 17px sans-serif";
+        ctx.fillText("ARRIVED AT " + (destination === "utsa-rec" ? "UTSA RECREATION CENTER" : "UTSA DOWNTOWN CAMPUS"), width / 2, height * 0.39 + 54);
+      }
+      if (!runningRef.current && current.distance < ROUTE_LENGTH) {
         ctx.fillStyle = "#07121dcc"; ctx.fillRect(width * 0.28, height * 0.43, width * 0.44, 42);
         ctx.fillStyle = "#dceaf4"; ctx.textAlign = "center"; ctx.font = "600 13px sans-serif";
         ctx.fillText(current.distance === 0 ? "PRESS PLAY TO START FROM START" : "PREVIEW PAUSED", width / 2, height * 0.43 + 26);
