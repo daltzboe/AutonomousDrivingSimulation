@@ -124,6 +124,7 @@ export default function Dashboard() {
         <div className="workspace-label">WORKSPACE</div>
         <nav>
           <a className="nav-item active" href="#overview"><span aria-hidden="true">◫</span> Overview</a>
+          <a className="nav-item" href="#destinations"><span aria-hidden="true">⌖</span> Destinations</a>
           <a className="nav-item" href="#simulation"><span aria-hidden="true">⌁</span> Simulation</a>
           <a className="nav-item" href="#benchmarks"><span aria-hidden="true">▥</span> Benchmarks</a>
           <a className="nav-item" href="#sensor-data"><span aria-hidden="true">◉</span> Telemetry</a>
@@ -138,7 +139,7 @@ export default function Dashboard() {
           <div className="page-heading"><div><div className="eyebrow">RESEARCH OVERVIEW <span>•</span> EXPERIMENT 001</div><h1>Autonomous Driving <em>Research</em></h1><p>Team research project · Dalton Opudo, Dexter & William. Evaluate controllers with reproducible Python experiments.</p></div><button className="export-btn" onClick={() => window.print()}>↥ <span>Export view</span></button></div>
 
           <div className="stats-grid">
-            <Stat label="SIMULATION STATUS" value={previewCollisions > 0 ? "Contact" : running ? "Running" : progress >= 100 ? "Complete" : "At start"} detail={previewCollisions > 0 ? "Reset after simulated contact" : running ? "Browser road simulation active" : progress === 0 ? "Ready at route start" : "Preview paused"} icon="◉" accent={running ? "green" : "blue"} />
+            <Stat label="SIMULATION STATUS" value={previewCollisions > 0 ? "Contact" : running ? "Running" : progress >= 100 ? "Arrived" : "At start"} detail={previewCollisions > 0 ? "Reset after simulated contact" : running ? "Browser road simulation active" : progress === 0 ? "Ready at route start" : "Preview paused"} icon="◉" accent={running ? "green" : "blue"} />
             <Stat label="PREVIEW SPEED" value={(speed * 2.236936).toFixed(1)} unit="mph" detail="Live browser vehicle speed" icon="↗" accent="blue" />
             <Stat label="PREVIEW PROGRESS" value={completion.toString()} unit="%" detail="1.00 mi route progress" icon="⌁" accent="orange" />
             <Stat label="SCENARIO HAZARDS" value={String(obstacleCount)} detail="Configured road obstacles" icon="◎" accent="purple" />
