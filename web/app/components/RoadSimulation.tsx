@@ -254,7 +254,8 @@ export default function RoadSimulation({ running, controller, scenario, destinat
             x: width * 0.5 + side * (half / 7.2),
             y: horizon + (roadBottom - horizon) * p,
             p,
-            scale: half / 7.2,
+            scale: 0.13 + p * 1.18,
+            roadScale: half / 7.2,
             forward,
           };
         };
@@ -271,8 +272,8 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#496b51"; ctx.fillRect(0, horizon * 1.2, width, height);
         // Road shoulder and asphalt follow the same curved route samples.
-        const leftEdge: { x: number; y: number; scale: number }[] = [];
-        const rightEdge: { x: number; y: number; scale: number }[] = [];
+        const leftEdge: { x: number; y: number; scale: number; roadScale: number }[] = [];
+        const rightEdge: { x: number; y: number; scale: number; roadScale: number }[] = [];
         for (let ahead = 420; ahead >= 0; ahead -= 10) {
           const leftPoint = projectPoint(current.distance + ahead, -7.2);
           const rightPoint = projectPoint(current.distance + ahead, 7.2);
@@ -280,8 +281,8 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         }
         ctx.fillStyle = "#b5ad8b";
         ctx.beginPath();
-        leftEdge.forEach((point, index) => index ? ctx.lineTo(point.x - 10 * point.scale / 10, point.y) : ctx.moveTo(point.x - 10 * point.scale / 10, point.y));
-        rightEdge.slice().reverse().forEach(point => ctx.lineTo(point.x + 10 * point.scale / 10, point.y));
+        leftEdge.forEach((point, index) => index ? ctx.lineTo(point.x - 10 * point.roadScale, point.y) : ctx.moveTo(point.x - 10 * point.scale / 10, point.y));
+        rightEdge.slice().reverse().forEach(point => ctx.lineTo(point.x + 10 * point.roadScale, point.y));
         ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#343d43";
         ctx.beginPath();
@@ -347,7 +348,7 @@ export default function RoadSimulation({ running, controller, scenario, destinat
           const ahead = car.s - current.distance;
           if (ahead < -20 || ahead > 420) continue;
           const point = projectPoint(car.s, (car.lane - 1.5) * LANE_WIDTH);
-          const w = Math.max(5, 24 * point.scale / 7.2);
+          const w = Math.max(5, 32 * point.scale);
           const h = w * 1.55;
           ctx.fillStyle = "rgba(0,0,0,.35)";
           ctx.beginPath(); ctx.ellipse(point.x, point.y + h * .3, w * .65, h * .2, 0, 0, Math.PI * 2); ctx.fill();
