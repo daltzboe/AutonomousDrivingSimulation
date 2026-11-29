@@ -484,7 +484,7 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
             material.color.set(lampIndex === active ? ["#ff302b", "#ffc928", "#28ed75"][lampIndex] : "#343a40");
           }
           if (child instanceof THREE.PointLight && child.name.startsWith("signal-glow-")) {
-            const lampIndex = Number(child.name.split("-")[2]);
+            const lampIndex = Number(child.name.split("-")[3]);
             child.intensity = lampIndex === active ? 1.7 : 0;
           }
         });
