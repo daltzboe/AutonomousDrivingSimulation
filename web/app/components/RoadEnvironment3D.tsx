@@ -2,9 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import type { SimulationTelemetry } from "./RoadSimulation";
 
 type CameraMode = "driver" | "top";
-type Props = { cruising: boolean; cameraMode: CameraMode };
+type Props = { cruising: boolean; cameraMode: CameraMode; snapshot: SimulationTelemetry };
 
 function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "grass") {
   const canvas = document.createElement("canvas");
@@ -62,12 +63,14 @@ function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "gra
   return texture;
 }
 
-export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
+export default function RoadEnvironment3D({ cruising, cameraMode, snapshot }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cruiseRef = useRef(cruising);
   const cameraModeRef = useRef(cameraMode);
+  const snapshotRef = useRef(snapshot);
   useEffect(() => { cruiseRef.current = cruising; }, [cruising]);
   useEffect(() => { cameraModeRef.current = cameraMode; }, [cameraMode]);
+  useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -116,30 +119,30 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
     const asphaltMap = makeSurfaceTexture("#383d40", 23, "asphalt");
     asphaltMap.repeat.set(1, 75);
     const asphalt = new THREE.Mesh(
-      new THREE.PlaneGeometry(14.4, 720),
+      new THREE.PlaneGeometry(14.4, 1650),
       new THREE.MeshStandardMaterial({ map: asphaltMap, color: "#c4c7c8", roughness: 0.96, metalness: 0.015 })
     );
     asphalt.rotation.x = -Math.PI / 2;
-    asphalt.position.set(0, 0.015, -350);
+    asphalt.position.set(0, 0.015, -800);
     asphalt.receiveShadow = true;
     scene.add(asphalt);
 
     const grassMap = makeSurfaceTexture("#526d45", 91, "grass");
     grassMap.repeat.set(34, 48);
     const terrain = new THREE.Mesh(
-      new THREE.PlaneGeometry(520, 760),
+      new THREE.PlaneGeometry(520, 1700),
       new THREE.MeshStandardMaterial({ map: grassMap, color: "#c3d0b4", roughness: 1 })
     );
     terrain.rotation.x = -Math.PI / 2;
-    terrain.position.set(0, -0.075, -345);
+    terrain.position.set(0, -0.075, -800);
     terrain.receiveShadow = true;
     scene.add(terrain);
 
     const shoulderMaterial = new THREE.MeshStandardMaterial({ color: "#88877f", roughness: 0.95 });
-    const shoulderGeometry = new THREE.BoxGeometry(2.1, 0.16, 720);
+    const shoulderGeometry = new THREE.BoxGeometry(2.1, 0.16, 1650);
     for (const side of [-1, 1]) {
       const shoulder = new THREE.Mesh(shoulderGeometry, shoulderMaterial);
-      shoulder.position.set(side * 8.25, -0.005, -350);
+      shoulder.position.set(side * 8.25, -0.005, -800);
       shoulder.receiveShadow = true;
       scene.add(shoulder);
     }
@@ -151,18 +154,18 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
       mark.position.set(x, 0.034, z);
       scene.add(mark);
     };
-    for (const x of [-7.05, 7.05]) addMarking(x, -350, 0.14, 720, lineMaterial);
+    for (const x of [-7.05, 7.05]) addMarking(x, -800, 0.14, 1650, lineMaterial);
     for (const x of [-3.6, 3.6]) {
-      for (let z = 5; z > -710; z -= 25) addMarking(x, z, 0.12, 11, lineMaterial);
+      for (let z = 5; z > -1660; z -= 25) addMarking(x, z, 0.12, 11, lineMaterial);
     }
-    addMarking(-0.12, -350, 0.12, 720, yellowMaterial);
-    addMarking(0.12, -350, 0.12, 720, yellowMaterial);
+    addMarking(-0.12, -800, 0.12, 1650, yellowMaterial);
+    addMarking(0.12, -800, 0.12, 1650, yellowMaterial);
 
     const curbMaterial = new THREE.MeshStandardMaterial({ color: "#b8b6ad", roughness: 0.9 });
-    const curbGeometry = new THREE.BoxGeometry(0.22, 0.2, 720);
+    const curbGeometry = new THREE.BoxGeometry(0.22, 0.2, 1650);
     for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(curbGeometry, curbMaterial);
-      curb.position.set(side * 9.35, 0.025, -350);
+      curb.position.set(side * 9.35, 0.025, -800);
       curb.castShadow = true;
       curb.receiveShadow = true;
       scene.add(curb);
@@ -179,7 +182,7 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
     ];
     let seed = 171;
     const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-    for (let z = -18; z > -690; z -= 10 + rand() * 8) {
+    for (let z = -18; z > -1660; z -= 10 + rand() * 8) {
       for (const side of [-1, 1]) {
         const group = new THREE.Group();
         group.position.set(side * (13 + rand() * 9), 0, z + (rand() - 0.5) * 8);
@@ -201,7 +204,7 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
 
     const poleMaterial = new THREE.MeshStandardMaterial({ color: "#555b5c", roughness: 0.72, metalness: 0.28 });
     const lampMaterial = new THREE.MeshStandardMaterial({ color: "#d7d9d1", roughness: 0.45, metalness: 0.2 });
-    for (let z = -42; z > -660; z -= 82) {
+    for (let z = -42; z > -1620; z -= 82) {
       for (const side of [-1, 1]) {
         const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.12, 8.4, 10), poleMaterial);
         pole.position.set(side * 10.4, 4.2, z);
@@ -219,7 +222,7 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
     const buildingMaterials = ["#b6b2a7", "#aaa99e", "#c0b9aa", "#929b9a"].map(
       (color) => new THREE.MeshStandardMaterial({ color, roughness: 0.92 })
     );
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0; i < 52; i++) {
       const side = i % 2 === 0 ? -1 : 1;
       const z = -90 - Math.floor(i / 2) * 43 - rand() * 18;
       const width = 9 + rand() * 15;
@@ -234,13 +237,104 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
       scene.add(building);
     }
 
+    const laneX = (lane: number) => (lane - 1.5) * 3.6;
+    const vehicleGeometry = new THREE.BoxGeometry(1.9, 0.62, 4.35);
+    const cabinGeometry = new THREE.BoxGeometry(1.48, 0.62, 2.15);
+    const glassMaterial = new THREE.MeshStandardMaterial({ color: "#263d4d", roughness: 0.28, metalness: 0.12 });
+    const wheelGeometry = new THREE.CylinderGeometry(0.34, 0.34, 0.22, 16);
+    const wheelMaterial = new THREE.MeshStandardMaterial({ color: "#15191c", roughness: 0.94 });
+    const makeVehicle = (paint: string, isEgo = false) => {
+      const group = new THREE.Group();
+      const bodyMaterial = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.36, metalness: 0.48 });
+      const body = new THREE.Mesh(vehicleGeometry, bodyMaterial);
+      body.position.y = 0.66;
+      body.castShadow = true;
+      group.add(body);
+      const cabin = new THREE.Mesh(cabinGeometry, glassMaterial);
+      cabin.position.set(0, 1.17, -0.12);
+      cabin.castShadow = true;
+      group.add(cabin);
+      for (const x of [-0.91, 0.91]) {
+        for (const z of [-1.35, 1.35]) {
+          const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.position.set(x, 0.38, z);
+          group.add(wheel);
+        }
+      }
+      const frontLamp = new THREE.MeshStandardMaterial({ color: "#fff1c7", emissive: "#d9bd78", emissiveIntensity: 0.55 });
+      const rearLamp = new THREE.MeshStandardMaterial({ color: "#bd302a", emissive: "#8e1714", emissiveIntensity: 0.35 });
+      for (const x of [-0.62, 0.62]) {
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.08), frontLamp);
+        head.position.set(x, 0.72, -2.2);
+        group.add(head);
+        const tail = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 0.08), rearLamp);
+        tail.position.set(x, 0.72, 2.2);
+        group.add(tail);
+      }
+      if (isEgo) group.scale.setScalar(1.04);
+      return group;
+    };
+    const egoVehicle = makeVehicle("#246da7", true);
+    scene.add(egoVehicle);
+    const trafficVehicles = new Map<number, THREE.Group>();
+    const hazardObjects = new Map<number, THREE.Group>();
+    const signalObjects = new Map<number, THREE.Group>();
+    const barrierMaterial = new THREE.MeshStandardMaterial({ color: "#e5e0d4", roughness: 0.84 });
+    const hazardStripeMaterial = new THREE.MeshStandardMaterial({ color: "#e66a2e", roughness: 0.75 });
+    const coneMaterial = new THREE.MeshStandardMaterial({ color: "#f07832", roughness: 0.72 });
+    const makeHazard = (kind: "barrier" | "cone") => {
+      const group = new THREE.Group();
+      if (kind === "barrier") {
+        const base = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.85, 0.55), barrierMaterial);
+        base.position.y = 0.48;
+        base.castShadow = true;
+        group.add(base);
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.31, 0.19, 0.57), hazardStripeMaterial);
+        stripe.position.y = 0.55;
+        group.add(stripe);
+      } else {
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.95, 12), coneMaterial);
+        cone.position.y = 0.5;
+        cone.castShadow = true;
+        group.add(cone);
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.30, 0.13, 12), barrierMaterial);
+        band.position.y = 0.49;
+        group.add(band);
+      }
+      return group;
+    };
+    const makeSignal = () => {
+      const group = new THREE.Group();
+      const poleMat = new THREE.MeshStandardMaterial({ color: "#39434a", metalness: 0.55, roughness: 0.55 });
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 6.2, 10), poleMat);
+      pole.position.set(8.2, 3.1, 0);
+      group.add(pole);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(16.4, 0.12, 0.14), poleMat);
+      arm.position.set(0, 6.15, 0);
+      group.add(arm);
+      for (const lane of [2, 3]) {
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.8, 0.48), new THREE.MeshStandardMaterial({ color: "#171e24", roughness: 0.8 }));
+        head.position.set(laneX(lane), 5.1, 0);
+        group.add(head);
+        const lampMaterials = ["#d83e37", "#e4b83f", "#43b878"].map((color) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.05 }));
+        lampMaterials.forEach((material, index) => {
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), material);
+          lamp.position.set(laneX(lane), 5.65 - index * 0.55, -0.27);
+          lamp.name = "signal-" + lane + "-" + index;
+          group.add(lamp);
+        });
+      }
+      return group;
+    };
+
     const resize = () => {
       const width = Math.max(1, canvas.clientWidth);
       const height = Math.max(1, canvas.clientHeight);
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      const viewHeight = 58;
+      const viewHeight = 140;
       topCamera.left = -(viewHeight * (width / height)) / 2;
       topCamera.right = (viewHeight * (width / height)) / 2;
       topCamera.top = viewHeight / 2;
@@ -277,16 +371,76 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
 
     const clock = new THREE.Clock();
     let animationFrame = 0;
-    let traveled = 0;
     const animate = () => {
       animationFrame = requestAnimationFrame(animate);
-      const delta = Math.min(clock.getDelta(), 0.05);
+      clock.getDelta();
+      const data = snapshotRef.current;
+      const egoZ = -data.distance;
+      egoVehicle.position.set(laneX(data.lane), 0, egoZ);
+      egoVehicle.rotation.y = 0;
+
+      const activeTraffic = new Set<number>();
+      for (const car of data.traffic) {
+        activeTraffic.add(car.id);
+        let vehicle = trafficVehicles.get(car.id);
+        if (!vehicle) {
+          vehicle = makeVehicle(car.color);
+          trafficVehicles.set(car.id, vehicle);
+          scene.add(vehicle);
+        }
+        vehicle.position.set(laneX(car.lane), 0, -car.s);
+        vehicle.rotation.y = car.lane < 2 ? Math.PI : 0;
+      }
+      for (const [id, vehicle] of trafficVehicles) {
+        if (!activeTraffic.has(id)) {
+          scene.remove(vehicle);
+          trafficVehicles.delete(id);
+        }
+      }
+
+      data.hazards.forEach((hazard, index) => {
+        let object = hazardObjects.get(index);
+        if (!object) {
+          object = makeHazard(hazard.kind);
+          hazardObjects.set(index, object);
+          scene.add(object);
+        }
+        object.position.set(laneX(hazard.lane), 0, -hazard.s);
+      });
+      for (const [index, object] of hazardObjects) {
+        if (index >= data.hazards.length) {
+          scene.remove(object);
+          hazardObjects.delete(index);
+        }
+      }
+
+      data.signals.forEach((signal, index) => {
+        let object = signalObjects.get(index);
+        if (!object) {
+          object = makeSignal();
+          signalObjects.set(index, object);
+          scene.add(object);
+        }
+        object.position.z = -signal.s;
+        const phase = (data.elapsed + signal.s * 0.013) % 24;
+        const active = phase < 10 ? 2 : phase < 14 ? 1 : 0;
+        object.traverse((child) => {
+          if (child instanceof THREE.Mesh && child.name.startsWith("signal-")) {
+            const lampIndex = Number(child.name.split("-")[2]);
+            const material = child.material as THREE.MeshStandardMaterial;
+            material.emissiveIntensity = lampIndex === active ? 1.8 : 0.05;
+          }
+        });
+      });
+
+      const targetZ = egoZ;
       if (cameraModeRef.current === "driver") {
-        if (cruiseRef.current && traveled < 300) traveled = Math.min(300, traveled + delta * 10);
-        camera.position.z = 8 - traveled;
-        camera.lookAt(new THREE.Vector3(driverLaneX + Math.sin(yaw) * 34, 1.35 + pitch * 30, camera.position.z - 70));
+        camera.position.set(laneX(data.lane), 1.68, targetZ + 8);
+        camera.lookAt(new THREE.Vector3(laneX(data.lane) + Math.sin(yaw) * 34, 1.35 + pitch * 30, targetZ - 70));
         renderer.render(scene, camera);
       } else {
+        topCamera.position.set(0, 120, targetZ - 24);
+        topCamera.lookAt(0, 0, targetZ - 24);
         renderer.render(scene, topCamera);
       }
     };
