@@ -13,7 +13,6 @@ const initialTelemetry: SimulationTelemetry = {
 };
 
 export default function EnvironmentPreviewPage() {
-  const [cruising, setCruising] = useState(false);
   const [cameraMode, setCameraMode] = useState<"driver" | "top">("driver");
   const [controller, setController] = useState<Controller>("intelligent");
   const [scenario, setScenario] = useState<Scenario>("center");
@@ -25,7 +24,6 @@ export default function EnvironmentPreviewPage() {
     setRunning(false);
     setTelemetry(initialTelemetry);
     setResetToken((value) => value + 1);
-    setCruising(false);
   }
 
   return (
@@ -49,9 +47,9 @@ export default function EnvironmentPreviewPage() {
             <span style={{ color: "#8fc7a9", font: "9px monospace" }}>● WEBGL PREVIEW</span>
           </div>
           <div style={{ height: "min(68vh, 680px)", minHeight: 390, position: "relative", background: "#9db7c7" }}>
-            <RoadEnvironment3D cruising={cruising} cameraMode={cameraMode} snapshot={telemetry} />
+            <RoadEnvironment3D cameraMode={cameraMode} snapshot={telemetry} />
             <div style={{ position: "absolute", left: 14, bottom: 14, padding: "9px 11px", borderRadius: 6, background: "rgba(7,15,22,.72)", color: "#dce8f0", font: "10px monospace", pointerEvents: "none" }}>
-              {cameraMode === "driver" ? `DRIVER CAMERA · ${cruising ? "CAMERA CRUISING" : "STATIONARY"} · DRAG TO LOOK` : "TOP-DOWN CAMERA · OVERHEAD VIEW"}
+              {cameraMode === "driver" ? "DRIVER CAMERA · LIVE VEHICLE FOLLOW · DRAG TO LOOK" : "TOP-DOWN CAMERA · LIVE OVERHEAD VIEW"}
             </div>
           </div>
           <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10, padding: 14, borderTop: "1px solid #273747" }}>
@@ -59,7 +57,6 @@ export default function EnvironmentPreviewPage() {
               <button type="button" onClick={() => setCameraMode("driver")} aria-pressed={cameraMode === "driver"} style={{ background: cameraMode === "driver" ? "#246da7" : "#172635", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>Driver view</button>
               <button type="button" onClick={() => { setCameraMode("top"); setCruising(false); }} aria-pressed={cameraMode === "top"} style={{ background: cameraMode === "top" ? "#246da7" : "#172635", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>Top-down view</button>
             </div>
-            {cameraMode === "driver" && <button type="button" onClick={() => setCruising((value) => !value)} style={{ background: cruising ? "#24394b" : "#246da7", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>{cruising ? "Ⅱ Pause camera cruise" : "▶ Start camera cruise"}</button>}
             <button type="button" onClick={() => { if (telemetry.progress >= 100) resetSimulation(); setRunning((value) => !value); }} style={{ background: running ? "#29404c" : "#246da7", color: "#fff", border: "1px solid #4b8fc0", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>{running ? "Ⅱ Pause driving" : telemetry.progress >= 100 ? "↻ Run again" : "▶ Start driving"}</button>
             <button type="button" onClick={resetSimulation} style={{ background: "#172635", color: "#dce8f0", border: "1px solid #405366", borderRadius: 5, padding: "10px 14px", cursor: "pointer", fontSize: 11 }}>↺ Reset</button>
             <label style={{ color: "#91a0af", fontSize: 10 }}>CONTROLLER <select value={controller} onChange={(event) => { setController(event.target.value as Controller); resetSimulation(); }} style={{ display: "block", marginTop: 5, background: "#101a25", color: "#e8eef5", border: "1px solid #405366", borderRadius: 4, padding: "7px" }}><option value="baseline">Baseline</option><option value="safety">Safety</option><option value="steering">Steering</option><option value="intelligent">Intelligent</option></select></label>
@@ -93,7 +90,7 @@ export default function EnvironmentPreviewPage() {
           ].map(([label, value]) => <div key={label} style={{ background: "#111c28", border: "1px solid #263747", borderRadius: 7, padding: 12 }}><div style={{ color: "#7f91a3", font: "9px monospace" }}>{label}</div><strong style={{ display: "block", marginTop: 6, fontSize: 16 }}>{value}</strong></div>)}
         </section>
         <div style={{ position: "fixed", left: -10, bottom: 0, width: 1, height: 1, overflow: "hidden", opacity: 0, pointerEvents: "none" }} aria-hidden="true">
-          <RoadSimulation headless running={running} controller={controller} scenario={scenario} resetToken={resetToken} onTelemetry={setTelemetry} />
+          <RoadSimulation headless running={running} controller={controller} scenario={scenario} resetToken={resetToken} onTelemetry={(value) => { setTelemetry(value); if (value.progress >= 100) setRunning(false); }} />
         </div>
         <p style={{ color: "#687b8e", fontSize: 10, marginTop: 18, lineHeight: 1.6 }}>The 3D page now runs the same browser simulation engine as the original 2D dashboard. Physics, controller decisions, route progress, traffic and hazards remain shared; the 3D renderer visualizes the live state separately.</p>
       </div>
