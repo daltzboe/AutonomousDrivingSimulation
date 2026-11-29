@@ -149,11 +149,11 @@ export default function Dashboard() {
             <div className="section-row"><div><h2>Choose a destination</h2><p>Start at UTSA Main Campus and choose a destination. The simulation currently uses a one-mile prototype route.</p></div><span className="dataset-label">ROUTE PLANNER</span></div>
             <div className="destination-origin">STARTING POINT · UTSA MAIN CAMPUS</div>
             <div className="destination-grid">
-              <button type="button" className={"destination-card " + (destination === "utsa-rec" ? "selected" : "")} aria-pressed={destination === "walmart"} onClick={() => { setDestination("utsa-rec"); reset(); }}>
-                <span className="destination-symbol">R</span><span className="destination-copy"><strong>UTSA Recreation Center</strong><small>Main Campus · Recreation & Wellness</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "walmart" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
+              <button type="button" className={"destination-card " + (destination === "utsa-rec" ? "selected" : "")} aria-pressed={destination === "utsa-rec"} onClick={() => { setDestination("utsa-rec"); reset(); }}>
+                <span className="destination-symbol">R</span><span className="destination-copy"><strong>UTSA Recreation Center</strong><small>Main Campus · Recreation & Wellness</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "utsa-rec" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
               </button>
-              <button type="button" className={"destination-card " + (destination === "utsa-downtown" ? "selected" : "")} aria-pressed={destination === "heb"} onClick={() => { setDestination("utsa-downtown"); reset(); }}>
-                <span className="destination-symbol heb-symbol">D</span><span className="destination-copy"><strong>UTSA Downtown Campus</strong><small>Downtown San Antonio · Main Campus departure</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "heb" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
+              <button type="button" className={"destination-card " + (destination === "utsa-downtown" ? "selected" : "")} aria-pressed={destination === "utsa-downtown"} onClick={() => { setDestination("utsa-downtown"); reset(); }}>
+                <span className="destination-symbol heb-symbol">D</span><span className="destination-copy"><strong>UTSA Downtown Campus</strong><small>Downtown San Antonio · Main Campus departure</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "utsa-downtown" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
               </button>
             </div>
           </div>
