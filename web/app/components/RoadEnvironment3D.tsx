@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
-type Props = { cruising: boolean };
+type CameraMode = "driver" | "top";
+type Props = { cruising: boolean; cameraMode: CameraMode };
 
 function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "grass") {
   const canvas = document.createElement("canvas");
@@ -61,7 +62,7 @@ function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "gra
   return texture;
 }
 
-export default function RoadEnvironment3D({ cruising }: Props) {
+export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cruiseRef = useRef(cruising);
   useEffect(() => { cruiseRef.current = cruising; }, [cruising]);
@@ -296,5 +297,5 @@ export default function RoadEnvironment3D({ cruising }: Props) {
     };
   }, []);
 
-  return <canvas ref={canvasRef} aria-label="Three-dimensional suburban road environment viewed from driver eye level. Drag to look around." style={{ display: "block", width: "100%", height: "100%", touchAction: "none" }} />;
+  return <canvas ref={canvasRef} aria-label={cameraMode === "top" ? "Three-dimensional road environment viewed from an overhead top-down camera." : "Three-dimensional suburban road environment viewed from driver eye level. Drag to look around."} style={{ display: "block", width: "100%", height: "100%", touchAction: "none" }} />;
 }
