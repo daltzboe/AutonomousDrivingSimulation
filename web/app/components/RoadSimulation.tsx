@@ -18,6 +18,7 @@ type Props = {
 type TrafficCar = { id: number; lane: number; laneTarget?: number; laneChangeCooldown?: number; s: number; speed: number; color: string };
 type Hazard = { s: number; lane: number; kind: "barrier" | "cone" };
 type Signal = { s: number; phase: "green" | "yellow" | "red" };
+type HudState = { speed: number; distance: number; lane: number; signal: string; collisions: number; mode: DrivingMode; status: string; turn: string; street: string; turnDistance: number };
 
 const ROUTE_LENGTH = 1609.344;
 const LANE_WIDTH = 3.6;
@@ -34,15 +35,15 @@ export default function RoadSimulation({ running, controller, scenario, destinat
   const runningRef = useRef(running);
   telemetryRef.current = onTelemetry;
   runningRef.current = running;
-  const [hud, setHud] = useState({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE" as DrivingMode, status: "READY AT START" });
+  const [hud, setHud] = useState<HudState>({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE", status: "READY AT START", turn: "RIGHT", street: "Commerce Street", turnDistance: 470 });
   const [viewMode, setViewMode] = useState<"top" | "driver">("driver");
-  const viewModeRef = useRef<"top" | "driver">("top");
+  const viewModeRef = useRef<"top" | "driver">("driver");
   viewModeRef.current = viewMode;
 
   useEffect(() => {
     stateRef.current = { distance: 0, speed: 0, elapsed: 0, lane: 2, laneTarget: 2, collisions: 0, signal: "GREEN", mode: "CRUISE" as DrivingMode, crashed: false, traffic: [] };
-    setHud({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE", status: "READY AT START" });
-  }, [resetToken, controller, scenario]);
+    setHud({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE", status: "READY AT START", turn: destination === "walmart" ? "RIGHT" : "LEFT", street: "Commerce Street", turnDistance: 470 });
+  }, [resetToken, controller, scenario, destination]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
