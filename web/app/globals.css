@@ -63,3 +63,68 @@ button:disabled { cursor: wait; opacity: .62; filter: saturate(.65); }
 .road-view-switch button.active{border-color:#397fb3;background:#17334a;color:#d8edff}
 .road-view-switch button:hover{color:#fff}
 @media(max-width:560px){.road-view-switch{top:8px;right:8px}.road-view-switch button{padding:6px 8px;font-size:8px}}
+
+
+/* Destination selection and the driver-first cockpit presentation */
+.destination-section{margin:4px 0 24px}
+.destination-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.destination-card{display:flex;align-items:center;gap:13px;min-width:0;padding:15px 16px;text-align:left;border:1px solid #27394a;border-radius:9px;background:linear-gradient(140deg,#142131,#101a26);color:#dce8f2;cursor:pointer;transition:border-color .18s,background .18s,transform .18s}
+.destination-card:hover{border-color:#4a7da6;transform:translateY(-1px)}
+.destination-card.selected{border-color:#4a9bd8;background:linear-gradient(140deg,#19334b,#122437);box-shadow:inset 0 0 0 1px #397fb344}
+.destination-symbol{width:42px;height:42px;flex:none;border-radius:9px;display:grid;place-items:center;background:#245b42;color:#e3ffed;font:700 20px 'Space Grotesk'}
+.destination-symbol.heb-symbol{background:#8a2634;color:#fff;font-size:12px;letter-spacing:-.3px}
+.destination-copy{display:grid;gap:3px;min-width:0}
+.destination-copy strong{font:600 14px 'Space Grotesk'}
+.destination-copy small{font-size:10px;color:#a4b5c5}
+.destination-copy em{font:9px 'DM Mono';font-style:normal;color:#75b8ec}
+.destination-check{margin-left:auto;white-space:nowrap;font:8px 'DM Mono';letter-spacing:.4px;color:#7890a5}
+.destination-card.selected .destination-check{color:#8edab8}
+.road-sim-wrap.cockpit-mode{background:#080f18;border-color:#31475a}
+.driver-nav-banner{position:relative;z-index:4;display:flex;align-items:center;gap:12px;padding:12px 18px;background:linear-gradient(100deg,#12263a,#182b3a);border-bottom:1px solid #34506a;color:#e6f1fa}
+.nav-turn-icon{width:42px;height:42px;flex:none;border:1px solid #4c7597;border-radius:8px;background:#1b3b56;display:grid;place-items:center;font:28px 'Space Grotesk';color:#a8d8ff}
+.driver-nav-banner>div{display:grid;gap:4px;min-width:0}
+.driver-nav-banner small,.cockpit-dashboard small{font:8px 'DM Mono';letter-spacing:1px;color:#87a0b6}
+.driver-nav-banner strong{font:600 13px 'Space Grotesk';color:#f2f7fb}
+.driver-nav-banner>b{margin-left:auto;white-space:nowrap;font:600 15px 'DM Mono';color:#a9d9ff}
+.cockpit-mode .road-sim-canvas{height:clamp(350px,39vw,535px);max-height:560px}
+.cockpit-dashboard{display:grid;grid-template-columns:110px minmax(0,1fr) minmax(150px,.7fr);align-items:center;gap:20px;padding:17px 22px;background:linear-gradient(180deg,#202b37,#0e1722 72%);border-top:1px solid #435362;box-shadow:inset 0 9px 20px #0005}
+.cockpit-wheel{display:grid;justify-items:center;gap:5px}
+.wheel-ring{width:70px;height:70px;border:8px solid #596674;border-radius:50%;display:grid;place-items:center;box-shadow:0 2px 5px #0008,inset 0 0 0 2px #18222d;position:relative}
+.wheel-ring:before,.wheel-ring:after{content:"";position:absolute;background:#657382}
+.wheel-ring:before{width:7px;height:28px;top:-5px;left:50%;transform:translateX(-50%)}
+.wheel-ring:after{height:7px;width:52px;top:27px;left:1px}
+.wheel-hub{z-index:1;width:27px;height:27px;border:2px solid #91a2b2;border-radius:50%;background:#273746;display:grid;place-items:center;color:#cce5f7;font:700 9px 'Space Grotesk'}
+.cockpit-wheel>small{font-size:7px}
+.cockpit-gauges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.gauge{min-width:0;padding:10px 12px;border:1px solid #314353;border-radius:7px;background:linear-gradient(145deg,#111d29,#0a121c);display:grid;gap:4px}
+.gauge>strong{font:600 25px 'DM Mono';color:#dff1ff;white-space:nowrap}
+.gauge>strong em{margin-left:4px;font:9px 'DM Sans';font-style:normal;color:#8fa4b7}
+.gauge>em{font:8px 'DM Mono';font-style:normal;color:#78c8a4}
+.gauge>i{height:3px;background:#293a49;border-radius:5px;overflow:hidden}
+.gauge>i>span{height:100%;display:block;background:linear-gradient(90deg,#438cc7,#7dd8ad);border-radius:5px}
+.cockpit-assist{display:grid;gap:7px;padding-left:14px;border-left:1px solid #344657}
+.cockpit-assist strong{font:600 15px 'DM Mono';color:#82d8ad}
+.cockpit-assist>span{font:8px 'DM Mono';color:#9badbd;letter-spacing:.4px}
+@media(max-width:760px){
+ .destination-grid{grid-template-columns:1fr}
+ .cockpit-dashboard{grid-template-columns:70px minmax(0,1fr);gap:10px;padding:12px}
+ .wheel-ring{width:54px;height:54px;border-width:6px}
+ .wheel-ring:after{width:40px;top:20px}
+ .wheel-ring:before{height:21px}
+ .wheel-hub{width:22px;height:22px;font-size:7px}
+ .cockpit-gauges{gap:5px}
+ .gauge{padding:8px 6px}
+ .gauge>strong{font-size:18px}
+ .cockpit-assist{grid-column:1/-1;grid-template-columns:auto 1fr 1fr;align-items:center;padding:8px 0 0;border-left:0;border-top:1px solid #344657}
+ .cockpit-assist strong{font-size:11px}
+}
+@media(max-width:420px){
+ .driver-nav-banner{padding:9px 11px;gap:8px}
+ .nav-turn-icon{width:34px;height:34px;font-size:22px}
+ .driver-nav-banner strong{font-size:11px}
+ .driver-nav-banner>b{font-size:11px}
+ .cockpit-dashboard{grid-template-columns:1fr}
+ .cockpit-wheel{display:none}
+ .cockpit-assist{grid-template-columns:1fr 1fr}
+ .cockpit-assist>span{grid-column:1/-1}
+}
