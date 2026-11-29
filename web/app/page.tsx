@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import RoadSimulation, { type Destination } from "./components/RoadSimulation";
+import RoadSimulation, { DESTINATION_LABELS, type Destination } from "./components/RoadSimulation";
 
 type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
@@ -33,7 +33,7 @@ const scenarios: Record<Scenario, { label: string; obstacles: { x: number; y: nu
 export default function Dashboard() {
   const [controller, setController] = useState<Controller>("intelligent");
   const [scenario, setScenario] = useState<Scenario>("center");
-  const [destination, setDestination] = useState<Destination>("walmart");
+  const [destination, setDestination] = useState<Destination>("utsa-rec");
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [speed, setSpeed] = useState(0);
@@ -146,13 +146,14 @@ export default function Dashboard() {
           </div>
 
           <div className="destination-section" id="destinations">
-            <div className="section-row"><div><h2>Choose a destination</h2><p>Each destination uses a different route with two turns and a one-mile trip.</p></div><span className="dataset-label">ROUTE PLANNER</span></div>
+            <div className="section-row"><div><h2>Choose a destination</h2><p>Start at UTSA Main Campus and choose a destination. The simulation currently uses a one-mile prototype route.</p></div><span className="dataset-label">ROUTE PLANNER</span></div>
+            <div className="destination-origin">STARTING POINT · UTSA MAIN CAMPUS</div>
             <div className="destination-grid">
-              <button type="button" className={"destination-card " + (destination === "walmart" ? "selected" : "")} aria-pressed={destination === "walmart"} onClick={() => { setDestination("walmart"); reset(); }}>
-                <span className="destination-symbol">W</span><span className="destination-copy"><strong>Walmart</strong><small>Right turn · then left turn</small><em>1.00 mile · 5,280 ft</em></span><span className="destination-check">{destination === "walmart" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
+              <button type="button" className={"destination-card " + (destination === "utsa-rec" ? "selected" : "")} aria-pressed={destination === "walmart"} onClick={() => { setDestination("utsa-rec"); reset(); }}>
+                <span className="destination-symbol">R</span><span className="destination-copy"><strong>UTSA Recreation Center</strong><small>Main Campus · Recreation & Wellness</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "walmart" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
               </button>
-              <button type="button" className={"destination-card " + (destination === "heb" ? "selected" : "")} aria-pressed={destination === "heb"} onClick={() => { setDestination("heb"); reset(); }}>
-                <span className="destination-symbol heb-symbol">H-E-B</span><span className="destination-copy"><strong>H-E-B</strong><small>Left turn · then right turn</small><em>1.00 mile · 5,280 ft</em></span><span className="destination-check">{destination === "heb" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
+              <button type="button" className={"destination-card " + (destination === "utsa-downtown" ? "selected" : "")} aria-pressed={destination === "heb"} onClick={() => { setDestination("utsa-downtown"); reset(); }}>
+                <span className="destination-symbol heb-symbol">D</span><span className="destination-copy"><strong>UTSA Downtown Campus</strong><small>Downtown San Antonio · Main Campus departure</small><em>Starting point: UTSA Main Campus</em></span><span className="destination-check">{destination === "heb" ? "✓ SELECTED" : "SELECT ROUTE"}</span>
               </button>
             </div>
           </div>
@@ -160,7 +161,7 @@ export default function Dashboard() {
           <div className="section-row" id="simulation"><div><h2>Driver cockpit preview</h2><p>1.00 mi driver-perspective route · live traffic, turns, buildings, signals, and obstacle response</p></div><div className="live-status"><span className={running ? "pulse-dot" : "muted-dot"} />{status}</div></div>
           <div className="simulation-grid">
             <div className="panel sim-panel driving-focus">
-              <div className="panel-head"><div><strong>Windshield view · {destination === "walmart" ? "Walmart route" : "H-E-B route"}</strong><small>CURVED TWO-WAY ROAD · 1.00 MI / 5,280 FT</small></div><div className="view-tag">LIVE 2D</div></div>
+              <div className="panel-head"><div><strong>Windshield view · {DESTINATION_LABELS[destination]}</strong><small>CURVED TWO-WAY ROAD · 1.00 MI / 5,280 FT</small></div><div className="view-tag">LIVE 2D</div></div>
               <RoadSimulation running={running} controller={controller} scenario={scenario} destination={destination} resetToken={previewResetToken} onTelemetry={updatePreview} />
               <div className="sim-controls"><button className="primary-btn" disabled={benchmarkLoading || comparisonLoading} onClick={() => void runBenchmark()}>{benchmarkLoading ? "Running Python benchmark…" : "▶  Run Python benchmark"}</button><button className="secondary-btn" aria-pressed={running} onClick={() => running ? setRunning(false) : run()}>{running ? "Ⅱ  Pause driving" : progress === 0 ? "▷  Start driving" : progress >= 100 ? "▷  Run again" : "▷  Resume driving"}</button><button className="secondary-btn" aria-label="Reset browser preview" onClick={reset}>↺ Reset</button><div className="control-divider" /><label>CONTROLLER<select value={controller} onChange={(e) => {setController(e.target.value as Controller); setBenchmark(null); reset();}}><option value="baseline">Baseline · lane following</option><option value="safety">Safety · emergency brake</option><option value="steering">Steering · obstacle avoidance</option><option value="intelligent">Intelligent · decision controller</option></select></label><label>EPISODES<select value={episodeCount} onChange={(e) => {setEpisodeCount(Number(e.target.value)); setBenchmark(null);}}><option value={1}>1 · Quick check</option><option value={10}>10 · Standard</option><option value={25}>25 · Extended</option><option value={50}>50 · Deep run</option></select></label><label>SCENARIO<select value={scenario} onChange={(e) => {setScenario(e.target.value as Scenario); setBenchmark(null); setComparison(null); reset();}}><option value="clear">Clear road</option><option value="center">Center obstacle</option><option value="edge">Lane-edge obstacle</option><option value="outside">Outside-lane obstacle</option><option value="multiple">Multiple obstacles</option></select></label></div>
             </div>
