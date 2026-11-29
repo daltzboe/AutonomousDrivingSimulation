@@ -36,8 +36,8 @@ export default function RoadSimulation({ running, controller, scenario, destinat
   telemetryRef.current = onTelemetry;
   runningRef.current = running;
   const [hud, setHud] = useState<HudState>({ speed: 0, distance: 0, lane: 2, signal: "GREEN", collisions: 0, mode: "CRUISE", status: "READY AT START", turn: "RIGHT", street: "Commerce Street", turnDistance: 360 });
-  const [viewMode, setViewMode] = useState<"top" | "driver">("driver");
-  const viewModeRef = useRef<"top" | "driver">("driver");
+  const [viewMode, setViewMode] = useState<"top" | "driver">("top");
+  const viewModeRef = useRef<"top" | "driver">("top");
   viewModeRef.current = viewMode;
 
   useEffect(() => {
@@ -433,7 +433,7 @@ export default function RoadSimulation({ running, controller, scenario, destinat
       // TOP-DOWN MAP VIEW
       // The same route centerline, turn arcs, lane offsets and world distances
       // used by the windshield camera are projected into a bird's-eye view.
-      const mapScale = Math.min(0.82, (height - 110) / 680);
+      const mapScale = clamp(height / 65, 6.5, 10);
       const mapCenterX = width * 0.5;
       const mapEgoY = height * 0.76;
       const mapCamera = routePose(current.distance);
@@ -454,7 +454,7 @@ export default function RoadSimulation({ running, controller, scenario, destinat
 
       // Road shoulders and asphalt are drawn as polygons along the shared path.
       const routeSamples: number[] = [];
-      for (let distance = current.distance - 210; distance <= current.distance + 510; distance += 5) routeSamples.push(distance);
+      for (let distance = current.distance - 50; distance <= current.distance + 75; distance += 2) routeSamples.push(distance);
       const drawRouteStrip = (leftOffset: number, rightOffset: number, fill: string) => {
         ctx.beginPath();
         routeSamples.forEach((distance, index) => {
@@ -574,7 +574,7 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         // Keep hazards in the source and destination lanes in view until the
         // maneuver is complete; otherwise rounding the lane position can hide
         // a hazard while the car is still physically alongside it.
-        const occupiedLanes = new Set([egoLane, Math.round(current.laneTarget)]);
+        const occupiedLanes = new Set([Math.floor(current.lane), Math.ceil(current.lane), Math.round(current.laneTarget)]);
         const aheadHazard = hazards
           .filter(h => occupiedLanes.has(h.lane) && h.s >= current.distance)
           .sort((a, b) => a.s - b.s)[0];
@@ -583,8 +583,8 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         // animation reaches its midpoint.
         const sameLaneTraffic = current.traffic
           .filter(c => c.s > current.distance &&
-            (Math.abs(c.lane - current.lane) < 0.72 ||
-             (c.laneTarget !== undefined && Math.round(c.laneTarget) === egoLane)))
+            (occupiedLanes.has(Math.round(c.lane)) ||
+             (c.laneTarget !== undefined && occupiedLanes.has(Math.round(c.laneTarget)))))
           .sort((a, b) => a.s - b.s)[0];
         const upcomingSignal = signals.find(signal => signal.s >= current.distance && signal.s - current.distance < 110);
         const upcomingTurn = routeTurns.find(turn => turn.s >= current.distance);
@@ -710,6 +710,14 @@ export default function RoadSimulation({ running, controller, scenario, destinat
           const speedMatchedTarget = sameLaneTraffic.speed + Math.max(0, carGap - 20) * 0.16;
           targetSpeed = Math.min(targetSpeed, safeFollowingSpeed, speedMatchedTarget);
         }
+        // Last-resort obstacle guard: if an obstacle is still in either lane
+        // touched by the vehicle during a merge, reduce speed before contact.
+        if (aheadHazard && obstacleGap < Math.max(28, current.speed * 2.4)) {
+          brake = true;
+          const safeSpeed = Math.sqrt(2 * 6.2 * Math.max(0, obstacleGap - 10));
+          targetSpeed = Math.min(targetSpeed, safeSpeed);
+        }
+
         if (controller === "intelligent") {
           const changingLane = desiredLane !== egoLane || laneChangeInProgress;
           const brakingForObstacle = brake && needsObstacleAvoidance && desiredLane === egoLane;
@@ -948,13 +956,13 @@ export default function RoadSimulation({ running, controller, scenario, destinat
           }
         }
         for (const hazard of hazards) {
-          if (Math.abs(hazard.s - current.distance) < 3.2 && Math.abs(current.lane - hazard.lane) < 0.42) {
+          if (Math.abs(hazard.s - current.distance) < 3.2 && Math.abs(current.lane - hazard.lane) < 0.55) {
             current.crashed = true; current.collisions += 1; current.speed = 0;
           }
         }
         for (const car of current.traffic) {
           const longitudinalGap = Math.abs(car.s - current.distance);
-          if (longitudinalGap < 4.8 && Math.abs(current.lane - car.lane) < 0.42) {
+          if (longitudinalGap < 4.8 && Math.abs(current.lane - car.lane) < 0.5) {
             current.crashed = true;
             current.collisions += 1;
             current.speed = 0;
