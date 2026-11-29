@@ -818,7 +818,7 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         // Faster, responsive launch after green while preserving smooth braking.
         const acceleration = targetSpeed < current.speed ? 8.2 : 8.0;
         current.speed += clamp(targetSpeed - current.speed, -acceleration * dt, acceleration * dt);
-        current.distance += current.speed * dt;
+        current.distance = Math.min(ROUTE_LENGTH, current.distance + current.speed * dt);
         current.traffic.forEach(car => {
           const direction = car.lane < 2 ? -1 : 1;
           // Traffic vehicles can route around either a stopped vehicle or a
