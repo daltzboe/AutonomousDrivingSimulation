@@ -271,7 +271,7 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         ctx.lineTo(width, height); ctx.lineTo(0, height); ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#496b51"; ctx.fillRect(0, horizon * 1.2, width, height);
         // Road shoulder and asphalt follow the same curved route samples.
-        const leftEdge: { x: number; y: number }[] = [];
+        const leftEdge: { x: number; y: number; scale: number }[] = [];
         const rightEdge: { x: number; y: number }[] = [];
         for (let ahead = 420; ahead >= 0; ahead -= 10) {
           const leftPoint = projectPoint(current.distance + ahead, -7.2);
