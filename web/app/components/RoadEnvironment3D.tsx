@@ -2,10 +2,10 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { SPEED_LIMIT_MPH, type SimulationTelemetry } from "./RoadSimulation";
+import { DESTINATION_LABELS, SPEED_LIMIT_MPH, type Destination, type SimulationTelemetry } from "./RoadSimulation";
 
 type CameraMode = "driver" | "surround";
-type Props = { cameraMode: CameraMode; snapshot: SimulationTelemetry };
+type Props = { cameraMode: CameraMode; snapshot: SimulationTelemetry; destination: Destination };
 
 function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "grass") {
   const canvas = document.createElement("canvas");
@@ -63,12 +63,14 @@ function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "gra
   return texture;
 }
 
-export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
+export default function RoadEnvironment3D({ cameraMode, snapshot, destination }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cameraModeRef = useRef(cameraMode);
   const snapshotRef = useRef(snapshot);
+  const destinationRef = useRef(destination);
   useEffect(() => { cameraModeRef.current = cameraMode; }, [cameraMode]);
   useEffect(() => { snapshotRef.current = snapshot; }, [snapshot]);
+  useEffect(() => { destinationRef.current = destination; }, [destination]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -278,6 +280,50 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       scene.add(sign);
     }
 
+    // Destination sign is placed just beyond the simulation finish line,
+    // so it stays visible from the driver's approach and at the stopping point.
+    const arrivalCanvas = document.createElement("canvas");
+    arrivalCanvas.width = 640;
+    arrivalCanvas.height = 300;
+    const arrivalContext = arrivalCanvas.getContext("2d");
+    const arrivalTexture = new THREE.CanvasTexture(arrivalCanvas);
+    arrivalTexture.colorSpace = THREE.SRGBColorSpace;
+    const arrivalMaterial = new THREE.MeshStandardMaterial({ map: arrivalTexture, roughness: 0.72 });
+    const arrivalSign = new THREE.Group();
+    const arrivalPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.15, 4.1, 12),
+      new THREE.MeshStandardMaterial({ color: "#687276", metalness: 0.55, roughness: 0.58 })
+    );
+    arrivalPole.position.y = 2.05;
+    arrivalPole.castShadow = true;
+    arrivalSign.add(arrivalPole);
+    const arrivalBoard = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.45), arrivalMaterial);
+    arrivalBoard.position.set(0, 4.05, 0.08);
+    arrivalBoard.castShadow = true;
+    arrivalSign.add(arrivalBoard);
+    arrivalSign.position.set(10.7, 0, -1620);
+    scene.add(arrivalSign);
+    let lastArrivalDestination = "";
+    const updateArrivalSign = () => {
+      if (!arrivalContext) return;
+      arrivalContext.fillStyle = "#14533e";
+      arrivalContext.fillRect(0, 0, 640, 300);
+      arrivalContext.strokeStyle = "#f1e7c5";
+      arrivalContext.lineWidth = 12;
+      arrivalContext.strokeRect(10, 10, 620, 280);
+      arrivalContext.textAlign = "center";
+      arrivalContext.fillStyle = "#f5d77d";
+      arrivalContext.font = "bold 42px Arial";
+      arrivalContext.fillText("DESTINATION REACHED", 320, 88);
+      arrivalContext.fillStyle = "#ffffff";
+      arrivalContext.font = "bold 43px Arial";
+      arrivalContext.fillText("ARRIVED AT", 320, 155);
+      arrivalContext.font = "bold 36px Arial";
+      const label = DESTINATION_LABELS[destinationRef.current];
+      arrivalContext.fillText(label, 320, 220, 580);
+      arrivalTexture.needsUpdate = true;
+    };
+
     const laneX = (lane: number) => (lane - 1.5) * 3.6;
     const vehicleGeometry = new THREE.BoxGeometry(1.9, 0.62, 4.35);
     const cabinGeometry = new THREE.BoxGeometry(1.48, 0.62, 2.15);
@@ -471,6 +517,10 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       clock.getDelta();
       const data = snapshotRef.current;
       const egoZ = -data.distance;
+      if (lastArrivalDestination !== destinationRef.current) {
+        updateArrivalSign();
+        lastArrivalDestination = destinationRef.current;
+      }
       egoVehicle.position.set(laneX(data.lane), 0, egoZ);
       egoVehicle.rotation.y = 0;
       // Driver view is a clean forward-facing POV: hide the entire ego car
@@ -568,6 +618,7 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       asphaltMap.dispose();
       grassMap.dispose();
       speedSignTexture.dispose();
+      arrivalTexture.dispose();
       renderer.dispose();
     };
   }, []);
