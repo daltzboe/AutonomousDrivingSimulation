@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import type { SimulationTelemetry } from "./RoadSimulation";
+import { SPEED_LIMIT_MPH, type SimulationTelemetry } from "./RoadSimulation";
 
 type CameraMode = "driver" | "surround";
 type Props = { cameraMode: CameraMode; snapshot: SimulationTelemetry };
@@ -233,6 +233,49 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       building.castShadow = true;
       building.receiveShadow = true;
       scene.add(building);
+    }
+
+    // Repeated roadside speed-limit signs keep the 3D road consistent with
+    // the 2D simulation's posted limit. Signs face approaching traffic (+Z).
+    const speedSignCanvas = document.createElement("canvas");
+    speedSignCanvas.width = 256;
+    speedSignCanvas.height = 256;
+    const speedSignContext = speedSignCanvas.getContext("2d");
+    if (speedSignContext) {
+      speedSignContext.fillStyle = "#fffdf5";
+      speedSignContext.fillRect(0, 0, 256, 256);
+      speedSignContext.fillStyle = "#202830";
+      speedSignContext.textAlign = "center";
+      speedSignContext.font = "bold 30px Arial";
+      speedSignContext.fillText("SPEED", 128, 66);
+      speedSignContext.font = "bold 104px Arial";
+      speedSignContext.fillText(String(SPEED_LIMIT_MPH), 128, 174);
+      speedSignContext.font = "bold 25px Arial";
+      speedSignContext.fillText("MPH", 128, 215);
+    }
+    const speedSignTexture = new THREE.CanvasTexture(speedSignCanvas);
+    speedSignTexture.colorSpace = THREE.SRGBColorSpace;
+    const speedSignMaterial = new THREE.MeshStandardMaterial({ map: speedSignTexture, roughness: 0.72 });
+    const speedSignBackMaterial = new THREE.MeshStandardMaterial({ color: "#f8f7f0", roughness: 0.82 });
+    const speedSignRimMaterial = new THREE.MeshStandardMaterial({ color: "#c93434", roughness: 0.58 });
+    for (const z of [-150, -590, -1030, -1470]) {
+      const sign = new THREE.Group();
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 2.8, 10), new THREE.MeshStandardMaterial({ color: "#777c7e", metalness: 0.62, roughness: 0.5 }));
+      pole.position.y = 1.4;
+      pole.castShadow = true;
+      sign.add(pole);
+      const plate = new THREE.Mesh(new THREE.CircleGeometry(0.72, 40), speedSignMaterial);
+      plate.position.set(0, 2.55, 0.08);
+      sign.add(plate);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.075, 10, 40), speedSignRimMaterial);
+      rim.position.set(0, 2.55, 0.09);
+      sign.add(rim);
+      const back = new THREE.Mesh(new THREE.CircleGeometry(0.72, 40), speedSignBackMaterial);
+      back.position.set(0, 2.55, -0.08);
+      back.rotation.y = Math.PI;
+      sign.add(back);
+      sign.position.set(9.7, 0, z);
+      scene.add(sign);
     }
 
     const laneX = (lane: number) => (lane - 1.5) * 3.6;
@@ -524,6 +567,7 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       });
       asphaltMap.dispose();
       grassMap.dispose();
+      speedSignTexture.dispose();
       renderer.dispose();
     };
   }, []);
