@@ -187,207 +187,408 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       const height = canvas.clientHeight;
       const current = stateRef.current;
       const cx = width * 0.5;
-      const horizon = height * 0.29;
-      const bottom = height * 0.98;
-      const topHalf = Math.min(width * 0.14, 150);
-      const bottomHalf = Math.min(width * 0.49, 620);
-      const travelPhase = (current.distance * 0.72) % 96;
-      const depthAt = (relative: number) => clamp(1 - Math.exp(-Math.max(0, relative) / 190), 0, 1);
-      const roadAt = (depth: number) => topHalf + (bottomHalf - topHalf) * depth;
+      const horizon = height * 0.22;
+      const bottom = height * 0.91;
+      // The camera follows the ego lane, not the center of the entire road.
+      // This places the driver in the right-hand carriageway and keeps the
+      // opposing lanes visible to the left of the double-yellow center line.
+      const nearLaneWidth = Math.min(width * 0.205, 238);
+      const farLaneWidth = Math.max(nearLaneWidth * 0.20, 22);
+      const lookAhead = 360;
+      const roadPhase = current.distance % 32;
+      const depthFor = (relative: number) => Math.exp(-Math.max(0, relative) / 145);
+      const laneWidthAt = (depth: number) => farLaneWidth + (nearLaneWidth - farLaneWidth) * depth;
+      const yAt = (depth: number) => horizon + (bottom - horizon) * depth;
+      const xAtBoundary = (boundary: number, depth: number) =>
+        cx + (boundary - (current.lane + 0.5)) * laneWidthAt(depth);
       const project = (lane: number, relative: number) => {
-        const depth = depthAt(relative);
-        const half = roadAt(depth);
-        const y = horizon + (bottom - horizon) * depth;
-        const laneWidth = half / 2;
+        const depth = depthFor(relative);
+        const laneWidth = laneWidthAt(depth);
         return {
-          x: cx - half + laneWidth * (lane + 0.5),
-          y,
+          x: cx + (lane - current.lane) * laneWidth,
+          y: yAt(depth),
           depth,
-          scale: 0.18 + depth * 1.12,
+          scale: 0.20 + depth * 1.38,
           laneWidth,
         };
       };
       const polygon = (points: number[][], fill: string | CanvasGradient) => {
-        ctx.fillStyle = fill; ctx.beginPath();
+        ctx.fillStyle = fill;
+        ctx.beginPath();
         points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
-        ctx.closePath(); ctx.fill();
+        ctx.closePath();
+        ctx.fill();
+      };
+      const rounded = (x: number, y: number, w: number, h: number, r: number, fill: string) => {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        ctx.fill();
       };
       ctx.clearRect(0, 0, width, height);
 
-      // A bright, cinematic horizon with distant terrain and a soft sun glow.
+      // Natural daylight, a low horizon and roadside landscape.
       const sky = ctx.createLinearGradient(0, 0, 0, height);
-      sky.addColorStop(0, "#6d91a5"); sky.addColorStop(.42, "#c2d0ce");
-      sky.addColorStop(.7, "#8c9b8d"); sky.addColorStop(1, "#24352f");
-      ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
-      const sun = ctx.createRadialGradient(width * .72, horizon * .53, 2, width * .72, horizon * .53, width * .34);
-      sun.addColorStop(0, "rgba(255,239,194,.62)"); sun.addColorStop(1, "rgba(255,239,194,0)");
-      ctx.fillStyle = sun; ctx.fillRect(0, 0, width, height);
-      polygon([[0,horizon+8],[width*.1,horizon-18],[width*.22,horizon+5],[width*.34,horizon-27],[width*.48,horizon+7],[width*.64,horizon-19],[width*.78,horizon+4],[width*.9,horizon-16],[width,horizon+6],[width,height],[0,height]], "#647b6c");
-      polygon([[0,horizon+28],[width*.14,horizon+4],[width*.29,horizon+25],[width*.45,horizon+2],[width*.62,horizon+27],[width*.82,horizon+3],[width,horizon+24],[width,height],[0,height]], "#344d40");
+      sky.addColorStop(0, "#7898aa");
+      sky.addColorStop(0.42, "#c4d2d0");
+      sky.addColorStop(0.72, "#82937f");
+      sky.addColorStop(1, "#263a31");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, width, height);
+      const sunGlow = ctx.createRadialGradient(width * 0.73, horizon * 0.55, 2, width * 0.73, horizon * 0.55, width * 0.35);
+      sunGlow.addColorStop(0, "rgba(255,239,199,.42)");
+      sunGlow.addColorStop(1, "rgba(255,239,199,0)");
+      ctx.fillStyle = sunGlow;
+      ctx.fillRect(0, 0, width, height);
+      polygon([
+        [0, horizon + 15], [width * .12, horizon - 10], [width * .25, horizon + 12],
+        [width * .39, horizon - 17], [width * .56, horizon + 8], [width * .72, horizon - 13],
+        [width * .86, horizon + 11], [width, horizon - 5], [width, height], [0, height],
+      ], "#667e6b");
+      polygon([
+        [0, horizon + 31], [width * .18, horizon + 7], [width * .34, horizon + 27],
+        [width * .52, horizon + 5], [width * .72, horizon + 26], [width * .88, horizon + 8],
+        [width, horizon + 27], [width, height], [0, height],
+      ], "#405b48");
 
-      // Road shoulders and the asphalt surface.
-      const leftTop = cx - topHalf, rightTop = cx + topHalf;
-      const leftBottom = cx - bottomHalf, rightBottom = cx + bottomHalf;
-      polygon([[leftTop-7,horizon],[rightTop+7,horizon],[rightBottom+34,bottom],[leftBottom-34,bottom]], "#b7b6a2");
-      polygon([[leftTop,horizon],[rightTop,horizon],[rightBottom,bottom],[leftBottom,bottom]], "#343d43");
-      const asphalt = ctx.createLinearGradient(0,horizon,0,bottom);
-      asphalt.addColorStop(0,"#58636a"); asphalt.addColorStop(.45,"#3c454c"); asphalt.addColorStop(1,"#242c33");
-      polygon([[leftTop,horizon],[rightTop,horizon],[rightBottom,bottom],[leftBottom,bottom]], asphalt);
-      // Fine asphalt grain and subtle tire-worn strips.
-      for (let i=0;i<5;i++) {
-        const x1=leftTop+(rightTop-leftTop)*(i/4), x2=leftBottom+(rightBottom-leftBottom)*(i/4);
-        ctx.strokeStyle=i===2?"rgba(255,255,255,.035)":"rgba(8,15,20,.10)";
-        ctx.lineWidth=1+(i%2);
-        ctx.beginPath();ctx.moveTo(x1,horizon);ctx.lineTo(x2,bottom);ctx.stroke();
+      // Perspective road geometry is deliberately asymmetric around the
+      // driver's lane: two oncoming lanes to the left, two travel lanes right.
+      const roadLeftTop = xAtBoundary(0, 0);
+      const roadRightTop = xAtBoundary(4, 0);
+      const roadLeftBottom = xAtBoundary(0, 1);
+      const roadRightBottom = xAtBoundary(4, 1);
+      polygon([
+        [roadLeftTop - 8, horizon], [roadRightTop + 8, horizon],
+        [roadRightBottom + 42, bottom], [roadLeftBottom - 42, bottom],
+      ], "#b7b5a2");
+      const asphalt = ctx.createLinearGradient(0, horizon, 0, bottom);
+      asphalt.addColorStop(0, "#626c70");
+      asphalt.addColorStop(.45, "#424c52");
+      asphalt.addColorStop(1, "#252e35");
+      polygon([
+        [roadLeftTop, horizon], [roadRightTop, horizon],
+        [roadRightBottom, bottom], [roadLeftBottom, bottom],
+      ], asphalt);
+
+      // Road edge lines follow the camera's changing lane position.
+      ctx.strokeStyle = "#e7e5d8";
+      ctx.lineWidth = 2.5;
+      for (const boundary of [0, 4]) {
+        ctx.beginPath();
+        ctx.moveTo(xAtBoundary(boundary, 0), horizon);
+        ctx.lineTo(xAtBoundary(boundary, 1), bottom);
+        ctx.stroke();
       }
 
-      // Road edge lines and lane dividers; the double yellow separates opposing traffic.
-      const laneBoundary=(n:number)=>({xTop:cx-topHalf+topHalf*n/2,xBottom:cx-bottomHalf+bottomHalf*n/2});
-      for(let n=1;n<4;n++){
-        const a=laneBoundary(n);
-        const isCenter=n===2;
-        ctx.strokeStyle=isCenter?"#f1c95f":"rgba(240,245,242,.78)";
-        ctx.lineWidth=isCenter?Math.max(2,width*.003):Math.max(1.3,width*.0016);
-        ctx.setLineDash(isCenter?[]:[Math.max(5,width*.012),Math.max(7,width*.018)]);
-        for(let offset of (isCenter?[-3,3]:[0])){
-          ctx.beginPath();ctx.moveTo(a.xTop+offset,horizon);ctx.lineTo(a.xBottom+offset,bottom);ctx.stroke();
+      // Dashed white lane separators and a double-yellow no-passing divider.
+      for (const boundary of [1, 3]) {
+        for (let mark = 0; mark < 15; mark++) {
+          const relative = ((mark * 27 - roadPhase + 2700) % 2700);
+          if (relative > lookAhead) continue;
+          const depth = depthFor(relative);
+          const y = yAt(depth);
+          const x = xAtBoundary(boundary, depth);
+          const nextDepth = depthFor(Math.max(0, relative - 13));
+          const nextY = yAt(nextDepth);
+          ctx.strokeStyle = "rgba(246,248,244,.84)";
+          ctx.lineWidth = 1.1 + depth * 3.2;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(xAtBoundary(boundary, nextDepth), nextY);
+          ctx.stroke();
         }
       }
-      ctx.setLineDash([]);
-      ctx.strokeStyle="#e8e5d5";ctx.lineWidth=3;
-      for(const side of [-1,1]){
-        ctx.beginPath();ctx.moveTo(cx+side*(topHalf-2),horizon);ctx.lineTo(cx+side*(bottomHalf-4),bottom);ctx.stroke();
+      for (const offset of [-3, 3]) {
+        ctx.strokeStyle = "#f2cf62";
+        ctx.lineWidth = 1.6 + depthFor(0) * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(xAtBoundary(2, 0) + offset * .2, horizon);
+        ctx.lineTo(xAtBoundary(2, 1) + offset, bottom);
+        ctx.stroke();
       }
 
-      // Dashed lane paint scrolls toward the viewer to communicate forward motion.
-      for(let row=0;row<12;row++){
-        const d=((row/12+travelPhase/96)%1);
-        const y=horizon+d*(bottom-horizon);
-        const depth=(y-horizon)/(bottom-horizon);
-        const half=roadAt(depth);
-        const dashH=2+depth*27, dashW=1+depth*4;
-        for(let n=1;n<4;n++){
-          if(n===2) continue;
-          const x=cx-half+half*n/2;
-          ctx.fillStyle="rgba(244,247,244,.72)";
-          ctx.fillRect(x-dashW/2,y-dashH/2,dashW,dashH);
-        }
-      }
-
-      // Roadside trees, signs and lamps recede consistently with the road perspective.
-      for(let i=0;i<10;i++){
-        const depth=((i/10+travelPhase/150)%1);
-        const y=horizon+depth*(bottom-horizon)*.94;
-        const scale=.22+depth*1.05;
-        const spread=topHalf+24+(bottomHalf-topHalf+75)*depth;
-        for(const side of [-1,1]){
-          const x=cx+side*spread;
-          ctx.strokeStyle="#34483d";ctx.lineWidth=3*scale;
-          ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x,y-24*scale);ctx.stroke();
-          ctx.fillStyle="#315b43";
-          ctx.beginPath();ctx.arc(x,y-29*scale,13*scale,0,Math.PI*2);ctx.fill();
-          ctx.fillStyle="#426b50";
-          ctx.beginPath();ctx.arc(x-side*5*scale,y-34*scale,8*scale,0,Math.PI*2);ctx.fill();
-          if(i%2===0){
-            ctx.strokeStyle="#293943";ctx.lineWidth=2*scale;
-            ctx.beginPath();ctx.moveTo(x+side*7*scale,y-3*scale);ctx.lineTo(x+side*7*scale,y-39*scale);ctx.lineTo(x+side*15*scale,y-43*scale);ctx.stroke();
-            ctx.fillStyle="#fff0bf";ctx.shadowColor="#ffe0a0";ctx.shadowBlur=10*scale;
-            ctx.beginPath();ctx.arc(x+side*15*scale,y-43*scale,2.4*scale,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+      // Shoulder texture and roadside objects move toward the driver as the
+      // simulation advances; the scenery stays outside the travel lanes.
+      for (let i = 0; i < 12; i++) {
+        const relative = ((i * 36 - roadPhase + 432) % 432);
+        const depth = depthFor(relative);
+        const y = yAt(depth);
+        const scale = .18 + depth * .95;
+        const leftX = xAtBoundary(0, depth) - 25 * scale;
+        const rightX = xAtBoundary(4, depth) + 25 * scale;
+        for (const [x, side] of [[leftX, -1], [rightX, 1]] as [number, number][]) {
+          ctx.fillStyle = "#4a4939";
+          ctx.fillRect(x - 2 * scale, y - 13 * scale, 4 * scale, 14 * scale);
+          ctx.fillStyle = i % 2 ? "#315842" : "#3c6749";
+          ctx.beginPath();
+          ctx.arc(x, y - 19 * scale, 11 * scale, 0, Math.PI * 2);
+          ctx.arc(x - side * 6 * scale, y - 14 * scale, 8 * scale, 0, Math.PI * 2);
+          ctx.arc(x + side * 6 * scale, y - 14 * scale, 8 * scale, 0, Math.PI * 2);
+          ctx.fill();
+          if (i % 3 === 0) {
+            ctx.strokeStyle = "#35434a";
+            ctx.lineWidth = 1.5 * scale;
+            ctx.beginPath();
+            ctx.moveTo(x + side * 13 * scale, y);
+            ctx.lineTo(x + side * 13 * scale, y - 37 * scale);
+            ctx.lineTo(x + side * 22 * scale, y - 40 * scale);
+            ctx.stroke();
+            ctx.fillStyle = "#fff0bc";
+            ctx.beginPath();
+            ctx.arc(x + side * 22 * scale, y - 40 * scale, 2.2 * scale, 0, Math.PI * 2);
+            ctx.fill();
           }
         }
       }
 
-      // Detailed traffic models. Opposing cars show headlights; same-direction cars show tail lamps.
-      const drawTrafficCar=(lane:number,relative:number,color:string)=>{
-        const p=project(lane,relative);const w=(lane<2?28:31)*p.scale;const h=(lane<2?42:47)*p.scale;
-        ctx.save();ctx.translate(p.x,p.y);
-        ctx.fillStyle="rgba(0,0,0,.36)";ctx.beginPath();ctx.ellipse(0,h*.22,w*.72,h*.25,0,0,Math.PI*2);ctx.fill();
-        ctx.fillStyle="#101820";ctx.beginPath();ctx.roundRect(-w*.56,-h*.48,w*1.12,h*.96,5*p.scale);ctx.fill();
-        ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(-w*.48,-h*.48,w*.96,h*.91,5*p.scale);ctx.fill();
-        ctx.fillStyle="#1b303e";ctx.beginPath();ctx.roundRect(-w*.36,-h*.29,w*.72,h*.25,3*p.scale);ctx.fill();
-        ctx.fillStyle="#263e4c";ctx.beginPath();ctx.roundRect(-w*.33,h*.03,w*.66,h*.19,2*p.scale);ctx.fill();
-        ctx.strokeStyle="rgba(255,255,255,.34)";ctx.lineWidth=Math.max(.5,p.scale);
-        ctx.beginPath();ctx.moveTo(-w*.38,-h*.4);ctx.lineTo(w*.36,-h*.4);ctx.stroke();
-        ctx.fillStyle=lane<2?"#fff2c2":"#ff625f";
-        ctx.shadowColor=lane<2?"#fff0b5":"#ff3939";ctx.shadowBlur=5*p.scale;
-        ctx.fillRect(-w*.39,lane<2?-h*.47:h*.34,w*.22,Math.max(1.2,2.8*p.scale));
-        ctx.fillRect(w*.17,lane<2?-h*.47:h*.34,w*.22,Math.max(1.2,2.8*p.scale));ctx.shadowBlur=0;
-        ctx.fillStyle="#101820";ctx.fillRect(-w*.53,-h*.2,w*.08,h*.2);ctx.fillRect(w*.45,-h*.2,w*.08,h*.2);
-        ctx.restore();
+      // Vehicles are drawn as front-facing when approaching in opposing
+      // lanes, and rear-facing when travelling away in our carriageway.
+      const drawTrafficCar = (lane: number, relative: number, color: string) => {
+        const p = project(lane, relative);
+        const oncoming = lane < 2;
+        const w = (oncoming ? 31 : 33) * p.scale;
+        const h = (oncoming ? 45 : 48) * p.scale;
+        const x = p.x;
+        const y = p.y;
+        ctx.fillStyle = "rgba(0,0,0,.38)";
+        ctx.beginPath();
+        ctx.ellipse(x, y + h * .28, w * .72, h * .25, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Wheels and sculpted body.
+        rounded(x - w * .57, y - h * .48, w * 1.14, h * .96, 5 * p.scale, "#11191f");
+        rounded(x - w * .48, y - h * .46, w * .96, h * .88, 5 * p.scale, color);
+        if (oncoming) {
+          // Windshield, grille and headlights face the ego vehicle.
+          rounded(x - w * .34, y - h * .36, w * .68, h * .25, 3 * p.scale, "#183141");
+          rounded(x - w * .25, y - h * .02, w * .50, h * .13, 2 * p.scale, "#202a30");
+          ctx.strokeStyle = "rgba(205,222,230,.55)";
+          ctx.lineWidth = Math.max(.6, p.scale);
+          ctx.beginPath();
+          ctx.moveTo(x - w * .28, y - h * .08);
+          ctx.lineTo(x + w * .28, y - h * .08);
+          ctx.stroke();
+          ctx.fillStyle = "#fff2c2";
+          ctx.shadowColor = "#fff0b5";
+          ctx.shadowBlur = 8 * p.scale;
+          rounded(x - w * .39, y - h * .45, w * .22, Math.max(1.5, 3 * p.scale), 2 * p.scale, "#fff2c2");
+          rounded(x + w * .17, y - h * .45, w * .22, Math.max(1.5, 3 * p.scale), 2 * p.scale, "#fff2c2");
+          ctx.shadowBlur = 0;
+        } else {
+          // Rear glass and two red tail lamps make same-direction traffic
+          // unmistakably drive away from the camera.
+          rounded(x - w * .34, y - h * .23, w * .68, h * .25, 3 * p.scale, "#183141");
+          rounded(x - w * .30, y + h * .09, w * .60, h * .14, 2 * p.scale, "#344a58");
+          ctx.fillStyle = "#ff625f";
+          ctx.shadowColor = "#ff3434";
+          ctx.shadowBlur = 7 * p.scale;
+          rounded(x - w * .41, y + h * .34, w * .23, Math.max(1.8, 3.5 * p.scale), 2 * p.scale, "#ff625f");
+          rounded(x + w * .18, y + h * .34, w * .23, Math.max(1.8, 3.5 * p.scale), 2 * p.scale, "#ff625f");
+          ctx.shadowBlur = 0;
+        }
+        // Side mirrors and a subtle roof highlight.
+        rounded(x - w * .55, y - h * .20, w * .10, h * .11, 2 * p.scale, color);
+        rounded(x + w * .45, y - h * .20, w * .10, h * .11, 2 * p.scale, color);
+        ctx.strokeStyle = "rgba(255,255,255,.28)";
+        ctx.lineWidth = Math.max(.5, p.scale);
+        ctx.beginPath();
+        ctx.moveTo(x - w * .25, y - h * .42);
+        ctx.lineTo(x + w * .25, y - h * .42);
+        ctx.stroke();
       };
-      for(const car of current.traffic){
-        const relative=car.s-current.distance;
-        if(relative<5||relative>620)continue;
-        drawTrafficCar(car.lane,relative,car.color);
+
+      // Render distant cars first so nearer vehicles naturally cover them.
+      const visibleCars = current.traffic
+        .map(car => ({ car, relative: car.s - current.distance }))
+        .filter(item => item.relative > 1 && item.relative < lookAhead)
+        .sort((a, b) => b.relative - a.relative);
+      for (const item of visibleCars) {
+        drawTrafficCar(item.car.lane, item.relative, item.car.color);
       }
 
-      // Obstacles are deliberately high-contrast and carry distance callouts.
-      for(const hazard of hazards){
-        const relative=hazard.s-current.distance;
-        if(relative<2||relative>620)continue;
-        const p=project(hazard.lane,relative);const scale=p.scale;
-        const w=(hazard.kind==="barrier"?39:21)*scale;
-        const h=(hazard.kind==="barrier"?23:31)*scale;
-        ctx.save();ctx.translate(p.x,p.y);
-        ctx.fillStyle="rgba(0,0,0,.34)";ctx.beginPath();ctx.ellipse(0,h*.42,w*.72,h*.22,0,0,Math.PI*2);ctx.fill();
-        if(hazard.kind==="barrier"){
-          ctx.fillStyle="#f3eee0";ctx.fillRect(-w/2,-h/2,w,h);
-          ctx.fillStyle="#e15f48";
-          for(let stripe=-2;stripe<=2;stripe++)ctx.fillRect(stripe*w*.22-w*.07,-h/2,w*.14,h);
-          ctx.strokeStyle="#fff";ctx.lineWidth=Math.max(1,scale);ctx.strokeRect(-w/2,-h/2,w,h);
-        }else{
-          ctx.fillStyle="#f17b32";ctx.beginPath();ctx.moveTo(0,-h*.55);ctx.lineTo(-w*.48,h*.48);ctx.lineTo(w*.48,h*.48);ctx.closePath();ctx.fill();
-          ctx.fillStyle="#fff2d4";ctx.fillRect(-w*.29,h*.05,w*.58,Math.max(1.5,3*scale));
-          ctx.fillStyle="#d85f27";ctx.fillRect(-w*.5,h*.42,w,h*.12);
+      // Road hazards are projected into their actual lane and grow as the
+      // ego vehicle approaches. The nearest objects receive clear distance tags.
+      const visibleHazards = hazards
+        .map(hazard => ({ hazard, relative: hazard.s - current.distance }))
+        .filter(item => item.relative > 0 && item.relative < lookAhead)
+        .sort((a, b) => b.relative - a.relative);
+      for (const item of visibleHazards) {
+        const { hazard, relative } = item;
+        const p = project(hazard.lane, relative);
+        const scale = p.scale;
+        const w = (hazard.kind === "barrier" ? 43 : 24) * scale;
+        const h = (hazard.kind === "barrier" ? 25 : 34) * scale;
+        ctx.fillStyle = "rgba(0,0,0,.38)";
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y + h * .38, w * .72, h * .22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (hazard.kind === "barrier") {
+          rounded(p.x - w / 2, p.y - h / 2, w, h, 2 * scale, "#f0eee5");
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(p.x - w / 2, p.y - h / 2, w, h);
+          ctx.clip();
+          ctx.strokeStyle = "#df614b";
+          ctx.lineWidth = 7 * scale;
+          for (let stripe = -2; stripe <= 2; stripe++) {
+            ctx.beginPath();
+            ctx.moveTo(p.x + stripe * w * .34 - h, p.y + h / 2);
+            ctx.lineTo(p.x + stripe * w * .34 + h, p.y - h / 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else {
+          polygon([
+            [p.x, p.y - h * .56], [p.x - w * .48, p.y + h * .46],
+            [p.x + w * .48, p.y + h * .46],
+          ], "#f17b32");
+          ctx.fillStyle = "#fff2d4";
+          ctx.fillRect(p.x - w * .27, p.y + h * .02, w * .54, Math.max(1.5, 3 * scale));
+          ctx.fillStyle = "#d85f27";
+          ctx.fillRect(p.x - w * .52, p.y + h * .43, w * 1.04, h * .12);
         }
-        ctx.restore();
-        if(relative<260){
-          const labelY=p.y-h*.72;
-          ctx.fillStyle="rgba(9,20,29,.82)";ctx.beginPath();ctx.roundRect(p.x-33*scale,labelY-12*scale,66*scale,15*scale,4*scale);ctx.fill();
-          ctx.fillStyle="#ffe2a4";ctx.font=`600 ${Math.max(8,9*scale)}px monospace`;ctx.textAlign="center";
-          ctx.fillText(`${Math.round(relative)}m · HAZARD`,p.x,labelY-2*scale);
+        if (relative < 170) {
+          const labelY = p.y - h * .72;
+          rounded(p.x - 38 * scale, labelY - 12 * scale, 76 * scale, 16 * scale, 4 * scale, "rgba(8,18,26,.88)");
+          ctx.fillStyle = "#ffe4aa";
+          ctx.textAlign = "center";
+          ctx.font = "600 " + Math.max(8, 9 * scale) + "px monospace";
+          ctx.fillText(Math.round(relative) + "m  HAZARD", p.x, labelY);
         }
       }
 
-      // Overhead signal gantry is placed at the next signal's actual route distance.
-      const nextSignal=signals.filter(signal=>signal.s>current.distance).sort((a,b)=>a.s-b.s)[0];
-      if(nextSignal&&nextSignal.s-current.distance<620){
-        const rel=nextSignal.s-current.distance;const p=project(2,rel);const span=roadAt(p.depth)*1.72;
-        const barY=p.y-27*p.scale;
-        ctx.strokeStyle="#26343c";ctx.lineWidth=4*p.scale;ctx.beginPath();ctx.moveTo(cx-span/2,barY);ctx.lineTo(cx+span/2,barY);ctx.stroke();
-        const phase=(current.elapsed+nextSignal.s*.013)%24;const active=phase<10?2:phase<14?1:0;
-        for(const lane of [2,3]){
-          const q=project(lane,rel);const r=5.4*q.scale;
-          ctx.fillStyle="#111d25";ctx.beginPath();ctx.roundRect(q.x-r*1.45,barY-r*1.3,r*2.9,r*5.8,r);ctx.fill();
-          ["#e65750","#e9b94e","#4ec58a"].forEach((c,i)=>{ctx.fillStyle=i===active?c:"#45515a";ctx.beginPath();ctx.arc(q.x,barY+r*(i-0.6)*1.8,r*.58,0,Math.PI*2);ctx.fill();});
+      // Signal heads are attached to the next actual signal on our side.
+      const nextSignal = signals
+        .filter(signal => signal.s > current.distance)
+        .sort((a, b) => a.s - b.s)[0];
+      if (nextSignal && nextSignal.s - current.distance < 300) {
+        const relative = nextSignal.s - current.distance;
+        const p = project(current.lane, relative);
+        const span = laneWidthAt(p.depth) * 1.9;
+        const gantryY = p.y - 30 * p.scale;
+        ctx.strokeStyle = "#293943";
+        ctx.lineWidth = 4 * p.scale;
+        ctx.beginPath();
+        ctx.moveTo(cx - span, gantryY);
+        ctx.lineTo(cx + span, gantryY);
+        ctx.stroke();
+        const phase = (current.elapsed + nextSignal.s * .013) % 24;
+        const active = phase < 10 ? 2 : phase < 14 ? 1 : 0;
+        for (const lane of [2, 3]) {
+          const q = project(lane, relative);
+          const r = 5.2 * q.scale;
+          rounded(q.x - r * 1.25, gantryY - r * 1.25, r * 2.5, r * 5.2, r, "#111d25");
+          ["#e65750", "#e9b94e", "#4ec58a"].forEach((color, index) => {
+            ctx.fillStyle = index === active ? color : "#45515a";
+            ctx.beginPath();
+            ctx.arc(q.x, gantryY + r * (index - .55) * 1.8, r * .55, 0, Math.PI * 2);
+            ctx.fill();
+          });
         }
       }
 
-      // Camera glass, subtle vignette and a restrained instrument-panel edge.
-      const vignette=ctx.createRadialGradient(cx,height*.46,height*.12,cx,height*.46,width*.72);
-      vignette.addColorStop(0,"rgba(2,8,14,0)");vignette.addColorStop(1,"rgba(2,8,14,.34)");
-      ctx.fillStyle=vignette;ctx.fillRect(0,0,width,height);
-      ctx.fillStyle="#111b25";ctx.beginPath();ctx.moveTo(0,height);ctx.lineTo(0,height*.925);ctx.quadraticCurveTo(cx,height*.87,width,height*.925);ctx.lineTo(width,height);ctx.closePath();ctx.fill();
-      ctx.fillStyle="#263847";ctx.beginPath();ctx.moveTo(width*.34,height);ctx.quadraticCurveTo(cx,height*.87,width*.66,height);ctx.closePath();ctx.fill();
+      // Hood and dashboard frame anchor the camera at driver eye level.
+      const hood = ctx.createLinearGradient(0, height * .84, 0, height);
+      hood.addColorStop(0, "#26323a");
+      hood.addColorStop(.28, "#121c24");
+      hood.addColorStop(1, "#080e14");
+      polygon([
+        [0, height], [0, height * .94], [width * .22, height * .90],
+        [width * .50, height * .885], [width * .78, height * .90],
+        [width, height * .94], [width, height],
+      ], hood);
+      ctx.strokeStyle = "rgba(180,205,220,.18)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(width * .20, height * .94);
+      ctx.quadraticCurveTo(cx, height * .885, width * .80, height * .94);
+      ctx.stroke();
+      rounded(width * .39, height * .965, width * .22, height * .018, 5, "#344754");
 
-      // Camera status and look-ahead indicators.
-      ctx.textAlign="left";ctx.fillStyle="#eaf3f8";ctx.font="600 10px monospace";ctx.fillText("FORWARD CAMERA  /  LIVE SENSOR VIEW",16,24);
-      ctx.fillStyle="#c6d6df";ctx.font="9px monospace";ctx.fillText("LOOK-AHEAD 620 M",16,40);
-      ctx.textAlign="right";ctx.fillStyle="#ffe2a1";ctx.fillText(`SPEED LIMIT ${SPEED_LIMIT_MPH} MPH`,width-16,24);
-      const upcoming=hazards.filter(h=>h.s>current.distance).sort((a,b)=>a.s-b.s)[0];
-      if(upcoming&&upcoming.s-current.distance<620){
-        ctx.textAlign="center";ctx.fillStyle="#fff0d0";ctx.font="600 10px monospace";
-        ctx.fillText(`⚠ OBJECT AHEAD  ·  ${Math.round(upcoming.s-current.distance)} m`,cx,62);
+      // Sensor overlay lists the closest tracked objects in front of the car.
+      const tracked = [
+        ...visibleHazards.map(item => ({
+          distance: item.relative,
+          label: item.hazard.kind === "barrier" ? "ROAD BARRIER" : "TRAFFIC CONE",
+          lane: item.hazard.lane,
+          kind: "HAZARD",
+        })),
+        ...visibleCars.map(item => ({
+          distance: item.relative,
+          label: item.car.lane < 2 ? "ONCOMING VEHICLE" :
+            Math.round(item.car.lane) === Math.round(current.lane) ? "LEAD VEHICLE" : "ADJACENT VEHICLE",
+          lane: item.car.lane,
+          kind: "VEHICLE",
+        })),
+        ...(nextSignal ? [{
+          distance: nextSignal.s - current.distance,
+          label: "TRAFFIC SIGNAL",
+          lane: current.lane,
+          kind: "SIGNAL",
+        }] : []),
+      ].filter(item => item.distance > 0 && item.distance < lookAhead)
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 3);
+
+      rounded(14, 54, 194, 104, 9, "rgba(7,17,25,.78)");
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#8dd5ff";
+      ctx.font = "700 10px monospace";
+      ctx.fillText("OBJECT TRACKING", 26, 72);
+      ctx.fillStyle = "#c7d8e2";
+      ctx.font = "9px monospace";
+      ctx.fillText("LIVE · FORWARD SENSOR", 26, 86);
+      tracked.forEach((item, index) => {
+        const y = 105 + index * 16;
+        ctx.fillStyle = item.kind === "HAZARD" ? "#ffbd72" : item.kind === "SIGNAL" ? "#f1d36d" : "#a8e0ff";
+        ctx.fillText(item.label, 26, y);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(Math.round(item.distance) + " m", 194, y);
+        ctx.textAlign = "left";
+      });
+      if (tracked.length === 0) {
+        ctx.fillStyle = "#a9bac5";
+        ctx.fillText("ROAD CLEAR", 26, 112);
       }
 
-      if(current.crashed){
-        ctx.fillStyle="#7b1f27dd";ctx.fillRect(width*.16,height*.42,width*.68,54);
-        ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="700 16px sans-serif";
-        ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE",cx,height*.42+33);
-      }else if(!runningRef.current){
-        ctx.fillStyle="#07121dcc";ctx.fillRect(width*.31,height*.44,width*.38,40);
-        ctx.fillStyle="#dceaf4";ctx.textAlign="center";ctx.font="600 12px sans-serif";
-        ctx.fillText(current.distance===0?"PRESS PLAY TO START":"PREVIEW PAUSED",cx,height*.44+25);
+      // Direction labels make the opposing and same-direction carriageways clear.
+      ctx.font = "600 9px monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(255,239,193,.92)";
+      ctx.fillText("ONCOMING TRAFFIC", Math.max(12, xAtBoundary(2, .35) - 145), horizon + 28);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "rgba(180,225,255,.92)";
+      ctx.fillText("OUR DIRECTION", Math.min(width - 12, xAtBoundary(2, .35) + 145), horizon + 28);
+
+      // Small camera readouts stay clear of the road and the tracked objects.
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#f4f7f8";
+      ctx.font = "600 10px monospace";
+      ctx.fillText("DRIVER VIEW  ·  " + Math.round(lookAhead) + " M RANGE", width - 16, 24);
+      ctx.fillStyle = "#ffe2a1";
+      ctx.fillText("SPEED LIMIT " + SPEED_LIMIT_MPH + " MPH", width - 16, 40);
+
+      // A restrained windshield vignette preserves contrast without shrinking
+      // the road or making the scene feel like a distant spectator camera.
+      const vignette = ctx.createRadialGradient(cx, height * .48, height * .12, cx, height * .48, width * .78);
+      vignette.addColorStop(0, "rgba(2,8,14,0)");
+      vignette.addColorStop(1, "rgba(2,8,14,.28)");
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
+
+      if (current.crashed) {
+        rounded(width * .18, height * .42, width * .64, 48, 8, "rgba(123,31,39,.9)");
+        ctx.fillStyle = "#fff";
+        ctx.textAlign = "center";
+        ctx.font = "700 15px sans-serif";
+        ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE", cx, height * .42 + 29);
+      } else if (!runningRef.current) {
+        rounded(width * .34, height * .45, width * .32, 38, 8, "rgba(7,18,29,.82)");
+        ctx.fillStyle = "#e3edf4";
+        ctx.textAlign = "center";
+        ctx.font = "600 11px sans-serif";
+        ctx.fillText(current.distance === 0 ? "PRESS PLAY TO START" : "PREVIEW PAUSED", cx, height * .45 + 24);
       }
     };
 
