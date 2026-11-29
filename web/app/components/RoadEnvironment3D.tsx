@@ -65,7 +65,9 @@ function makeSurfaceTexture(base: string, seed: number, detail: "asphalt" | "gra
 export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cruiseRef = useRef(cruising);
+  const cameraModeRef = useRef(cameraMode);
   useEffect(() => { cruiseRef.current = cruising; }, [cruising]);
+  useEffect(() => { cameraModeRef.current = cameraMode; }, [cameraMode]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -85,9 +87,12 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
     scene.fog = new THREE.Fog(skyColor, 105, 430);
 
     const camera = new THREE.PerspectiveCamera(72, 1, 0.1, 650);
+    const topCamera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 650);
     const driverLaneX = 5.4;
     camera.position.set(driverLaneX, 1.68, 8);
     camera.lookAt(driverLaneX, 1.35, -70);
+    topCamera.position.set(0, 105, -80);
+    topCamera.lookAt(0, 0, -80);
 
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
@@ -235,6 +240,12 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
       renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      const viewHeight = 58;
+      topCamera.left = -(viewHeight * (width / height)) / 2;
+      topCamera.right = (viewHeight * (width / height)) / 2;
+      topCamera.top = viewHeight / 2;
+      topCamera.bottom = -viewHeight / 2;
+      topCamera.updateProjectionMatrix();
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -270,10 +281,14 @@ export default function RoadEnvironment3D({ cruising, cameraMode }: Props) {
     const animate = () => {
       animationFrame = requestAnimationFrame(animate);
       const delta = Math.min(clock.getDelta(), 0.05);
-      if (cruiseRef.current && traveled < 300) traveled = Math.min(300, traveled + delta * 10);
-      camera.position.z = 8 - traveled;
-      camera.lookAt(new THREE.Vector3(driverLaneX + Math.sin(yaw) * 34, 1.35 + pitch * 30, camera.position.z - 70));
-      renderer.render(scene, camera);
+      if (cameraModeRef.current === "driver") {
+        if (cruiseRef.current && traveled < 300) traveled = Math.min(300, traveled + delta * 10);
+        camera.position.z = 8 - traveled;
+        camera.lookAt(new THREE.Vector3(driverLaneX + Math.sin(yaw) * 34, 1.35 + pitch * 30, camera.position.z - 70));
+        renderer.render(scene, camera);
+      } else {
+        renderer.render(scene, topCamera);
+      }
     };
     animate();
 
