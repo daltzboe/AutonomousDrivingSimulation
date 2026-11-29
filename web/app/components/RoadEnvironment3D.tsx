@@ -248,10 +248,56 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       body.position.y = 0.66;
       body.castShadow = true;
       group.add(body);
-      const cabin = new THREE.Mesh(cabinGeometry, glassMaterial);
+      const cabinMaterial = isEgo
+        ? new THREE.MeshStandardMaterial({ color: "#263d4d", transparent: true, opacity: 0.13, roughness: 0.12, metalness: 0.08, depthWrite: false })
+        : glassMaterial;
+      const cabin = new THREE.Mesh(cabinGeometry, cabinMaterial);
       cabin.position.set(0, 1.17, -0.12);
-      cabin.castShadow = true;
+      cabin.castShadow = !isEgo;
       group.add(cabin);
+
+      if (isEgo) {
+        // Interior pieces are attached to the ego vehicle so the first-person camera
+        // sees the dashboard and steering wheel from the driver's seat.
+        const interiorMaterial = new THREE.MeshStandardMaterial({ color: "#171d23", roughness: 0.78, metalness: 0.12 });
+        const trimMaterial = new THREE.MeshStandardMaterial({ color: "#343c43", roughness: 0.48, metalness: 0.35 });
+        const dashboard = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.25, 0.72), interiorMaterial);
+        dashboard.position.set(0, 0.99, -1.48);
+        group.add(dashboard);
+        const instrumentPanel = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.12, 0.24), trimMaterial);
+        instrumentPanel.position.set(0, 1.15, -1.12);
+        group.add(instrumentPanel);
+
+        const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 10, 32), interiorMaterial);
+        steeringWheel.position.set(0, 1.19, -0.58);
+        group.add(steeringWheel);
+        const steeringHub = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.11, 16), trimMaterial);
+        steeringHub.rotation.x = Math.PI / 2;
+        steeringHub.position.set(0, 1.19, -0.58);
+        group.add(steeringHub);
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.3, 0.055), trimMaterial);
+        spoke.position.set(0, 1.19, -0.58);
+        group.add(spoke);
+
+        for (const side of [-1, 1]) {
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.88, 0.13), interiorMaterial);
+          pillar.position.set(side * 0.79, 1.42, -1.2);
+          pillar.rotation.z = side * -0.08;
+          group.add(pillar);
+          const sideTrim = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 1.45), interiorMaterial);
+          sideTrim.position.set(side * 0.79, 1.23, -0.02);
+          group.add(sideTrim);
+        }
+        const windshieldHeader = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.11, 0.13), interiorMaterial);
+        windshieldHeader.position.set(0, 1.83, -1.2);
+        group.add(windshieldHeader);
+        const rearviewMount = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.08), trimMaterial);
+        rearviewMount.position.set(0, 1.67, -1.03);
+        group.add(rearviewMount);
+        const rearviewMirror = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.12), trimMaterial);
+        rearviewMirror.position.set(0, 1.57, -1.03);
+        group.add(rearviewMirror);
+      }
       for (const x of [-0.91, 0.91]) {
         for (const z of [-1.35, 1.35]) {
           const wheel = new THREE.Mesh(wheelGeometry, wheelMaterial);
@@ -312,15 +358,27 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       arm.position.set(0, 6.15, 0);
       group.add(arm);
       for (const lane of [2, 3]) {
+        // The signal faces the approaching driver (-Z); bulbs sit on its near (+Z) face.
         const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 1.8, 0.48), new THREE.MeshStandardMaterial({ color: "#171e24", roughness: 0.8 }));
         head.position.set(laneX(lane), 5.1, 0);
         group.add(head);
-        const lampMaterials = ["#d83e37", "#e4b83f", "#43b878"].map((color) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.05 }));
-        lampMaterials.forEach((material, index) => {
-          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10), material);
-          lamp.position.set(laneX(lane), 5.65 - index * 0.55, -0.27);
+        const lampColors = ["#ff302b", "#ffc928", "#28ed75"];
+        lampColors.forEach((color, index) => {
+          const material = new THREE.MeshStandardMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: 0.035,
+            roughness: 0.22,
+            metalness: 0.02,
+          });
+          const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), material);
+          lamp.position.set(laneX(lane), 5.65 - index * 0.55, 0.255);
           lamp.name = "signal-" + lane + "-" + index;
           group.add(lamp);
+          const glow = new THREE.PointLight(color, 0, 10, 2);
+          glow.position.copy(lamp.position);
+          glow.name = "signal-glow-" + lane + "-" + index;
+          group.add(glow);
         });
       }
       return group;
@@ -416,13 +474,18 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
           scene.add(object);
         }
         object.position.z = -signal.s;
-        const phase = (data.elapsed + signal.s * 0.013) % 24;
-        const active = phase < 10 ? 2 : phase < 14 ? 1 : 0;
+        // Use the phase produced by the shared 2D simulation engine.
+        const active = signal.phase === "red" ? 0 : signal.phase === "yellow" ? 1 : 2;
         object.traverse((child) => {
-          if (child instanceof THREE.Mesh && child.name.startsWith("signal-")) {
+          if (child instanceof THREE.Mesh && child.name.startsWith("signal-") && !child.name.startsWith("signal-glow-")) {
             const lampIndex = Number(child.name.split("-")[2]);
             const material = child.material as THREE.MeshStandardMaterial;
-            material.emissiveIntensity = lampIndex === active ? 1.8 : 0.05;
+            material.emissiveIntensity = lampIndex === active ? 3.2 : 0.025;
+            material.color.set(lampIndex === active ? ["#ff302b", "#ffc928", "#28ed75"][lampIndex] : "#343a40");
+          }
+          if (child instanceof THREE.PointLight && child.name.startsWith("signal-glow-")) {
+            const lampIndex = Number(child.name.split("-")[2]);
+            child.intensity = lampIndex === active ? 1.7 : 0;
           }
         });
       });
@@ -430,8 +493,8 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       const targetZ = egoZ;
       if (cameraModeRef.current === "driver") {
         // First-person windshield position: close to the steering wheel, with the hood kept out of frame.
-        driverCamera.position.set(laneX(data.lane), 1.30, targetZ + 0.15);
-        driverCamera.lookAt(new THREE.Vector3(laneX(data.lane) + Math.sin(yaw) * 28, 1.48 + pitch * 24, targetZ - 90));
+        driverCamera.position.set(laneX(data.lane), 1.34, targetZ + 0.22);
+        driverCamera.lookAt(new THREE.Vector3(laneX(data.lane) + Math.sin(yaw) * 28, 1.40 + pitch * 24, targetZ - 90));
         renderer.render(scene, driverCamera);
       } else {
         // Retain the former outside follow camera as the new surround view.
