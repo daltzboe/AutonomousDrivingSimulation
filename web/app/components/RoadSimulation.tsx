@@ -29,7 +29,7 @@ const ROUTE_LENGTH = ROUTE_LENGTH_METERS;
 const routeS = routeMetersFromLegacyDistance;
 const LANE_WIDTH = 3.6;
 const COLORS = ["#e1a45e", "#a8b9c9", "#d86f72", "#7f9bd6", "#a5c88d", "#b5a0d6"];
-const SPEED_LIMIT_MPH = 37;
+export const SPEED_LIMIT_MPH = 45;
 const SPEED_LIMIT_MS = SPEED_LIMIT_MPH / 2.236936;
 
 function clamp(v: number, min: number, max: number) { return Math.max(min, Math.min(max, v)); }
