@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { clampRouteDistance, getRouteProgress, isOncomingLane, routeMetersFromLegacyDistance, ROUTE_LENGTH_METERS } from "./simulationRules";
 
 type Controller = "baseline" | "safety" | "steering" | "intelligent";
 type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
@@ -19,9 +20,8 @@ type TrafficCar = { id: number; lane: number; laneTarget?: number; laneChangeCoo
 type Hazard = { s: number; lane: number; kind: "barrier" | "cone" };
 type Signal = { s: number; phase: "green" | "yellow" | "red" };
 
-const ROUTE_LENGTH = 1609.344; // exactly one international mile in metres
-const ROUTE_SCALE = ROUTE_LENGTH / 2800;
-const routeS = (oldRouteDistance: number) => oldRouteDistance * ROUTE_SCALE;
+const ROUTE_LENGTH = ROUTE_LENGTH_METERS;
+const routeS = routeMetersFromLegacyDistance;
 const LANE_WIDTH = 3.6;
 const COLORS = ["#e1a45e", "#a8b9c9", "#d86f72", "#7f9bd6", "#a5c88d", "#b5a0d6"];
 const SPEED_LIMIT_MPH = 37;
@@ -812,7 +812,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         const y = egoY - relative * pxPerMeter;
         if (y < -70 || y > height + 70) continue;
         const x = left + lanePx * (car.lane + 0.5);
-        drawCar(x, y, lanePx * 0.48, 42, car.color, false, car.lane < 2);
+        drawCar(x, y, lanePx * 0.48, 42, car.color, false, isOncomingLane(car.lane));
       }
 
       const egoX = left + lanePx * (current.lane + 0.5);
@@ -966,7 +966,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
         // Faster, responsive launch after green while preserving smooth braking.
         const acceleration = targetSpeed < current.speed ? 8.2 : 8.0;
         current.speed += clamp(targetSpeed - current.speed, -acceleration * dt, acceleration * dt);
-        current.distance = Math.min(ROUTE_LENGTH, current.distance + current.speed * dt);
+        current.distance = clampRouteDistance(current.distance + current.speed * dt);
         // Hard safety envelope: never let the ego car pass through a fixed
         // obstacle, even if a lane change has not completed yet.
         const blockingHazard = hazards
@@ -1207,7 +1207,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       draw();
       if (timestamp - lastTelemetry > 160) {
         lastTelemetry = timestamp;
-        const progress = Math.min(100, current.distance / ROUTE_LENGTH * 100);
+        const progress = getRouteProgress(current.distance);
         setHud({ speed: current.speed, distance: current.distance, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: current.mode, status: current.distance >= ROUTE_LENGTH ? "ROUTE COMPLETE" : runningRef.current ? "DRIVING" : current.distance > 0 ? "PAUSED" : "READY AT START" });
         telemetryRef.current({ speed: current.speed, progress, elapsed: current.elapsed, lane: current.lane, signal: current.signal, collisions: current.collisions, mode: controller === "intelligent" ? current.mode : "—" });
       }
