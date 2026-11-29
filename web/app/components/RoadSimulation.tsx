@@ -816,7 +816,7 @@ export default function RoadSimulation({ running, controller, scenario, resetTok
       }
 
       const egoX = left + lanePx * (current.lane + 0.5);
-      drawCar(egoX, egoY, lanePx * 0.52, 50, #3b9be0, true);
+      drawCar(egoX, egoY, lanePx * 0.52, 50, "#3b9be0", true);
       // Start marker and distance labels make direction obvious.
       if (current.distance < 85) {
         ctx.fillStyle = "#79d5a6"; ctx.font = "700 12px monospace"; ctx.textAlign = "center";
