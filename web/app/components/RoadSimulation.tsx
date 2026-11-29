@@ -142,10 +142,10 @@ export default function RoadSimulation({ running, controller, scenario, destinat
 
     // Top-down passenger-car silhouette: tapered hood, cabin glass, mirrors,
     // four tires, headlights and tail lamps make vehicle orientation readable.
-    const drawCar = (x: number, y: number, width: number, height: number, color: string, ego = false, opposite = false) => {
+    const drawCar = (x: number, y: number, width: number, height: number, color: string, ego = false, opposite = false, heading = 0) => {
       ctx.save();
       ctx.translate(x, y);
-      if (opposite) ctx.rotate(Math.PI);
+      ctx.rotate(heading + (opposite ? Math.PI : 0));
       const w = width;
       const h = height;
       ctx.shadowColor = ego ? "#55baff" : "#00000066";
@@ -237,7 +237,9 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         const roadTopHalf = width * 0.065;
         const roadBottomHalf = width * 0.66;
         const roadBottom = height * 1.08;
-        const camera = routePose(current.distance);
+        const cameraPose = routePose(current.distance);
+        const cameraLookAhead = routePose(Math.min(ROUTE_LENGTH, current.distance + 28));
+        const camera = { ...cameraPose, heading: cameraLookAhead.heading };
         const roadHalfAt = (p: number) => roadTopHalf + (roadBottomHalf - roadTopHalf) * p;
         const projectPoint = (worldS: number, lateral = 0) => {
           const pose = routePose(worldS);
@@ -419,228 +421,129 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         return;
       }
 
-      // Layered roadside environment: a soft horizon glow, varied grass,
-      // and world-anchored trees give the road a stronger sense of scale.
+      // TOP-DOWN MAP VIEW
+      // The same route centerline, turn arcs, lane offsets and world distances
+      // used by the windshield camera are projected into a bird's-eye view.
+      const mapScale = Math.min(0.82, (height - 110) / 680);
+      const mapCenterX = width * 0.5;
+      const mapEgoY = height * 0.76;
+      const mapCamera = routePose(current.distance);
+      const mapPoint = (worldS: number, lateral = 0) => {
+        const pose = routePose(worldS);
+        const wx = pose.x + Math.cos(pose.heading) * lateral;
+        const wy = pose.y - Math.sin(pose.heading) * lateral;
+        const dx = wx - mapCamera.x;
+        const dy = wy - mapCamera.y;
+        const forward = dx * Math.sin(mapCamera.heading) + dy * Math.cos(mapCamera.heading);
+        const side = dx * Math.cos(mapCamera.heading) - dy * Math.sin(mapCamera.heading);
+        return { x: mapCenterX + side * mapScale, y: mapEgoY - forward * mapScale, heading: pose.heading, forward };
+      };
+
       const grass = ctx.createLinearGradient(0, 0, 0, height);
-      grass.addColorStop(0, "#263c35");
-      grass.addColorStop(0.48, "#172c25");
-      grass.addColorStop(1, "#0b1715");
-      ctx.fillStyle = grass;
-      ctx.fillRect(0, 0, width, height);
-      const horizonGlow = ctx.createRadialGradient(width * 0.5, height * 0.12, 8, width * 0.5, height * 0.12, width * 0.72);
-      horizonGlow.addColorStop(0, "rgba(177, 195, 173, 0.13)");
-      horizonGlow.addColorStop(1, "rgba(177, 195, 173, 0)");
-      ctx.fillStyle = horizonGlow;
-      ctx.fillRect(0, 0, width, height);
+      grass.addColorStop(0, "#263d36"); grass.addColorStop(1, "#101d1a");
+      ctx.fillStyle = grass; ctx.fillRect(0, 0, width, height);
 
-      // Distant rolling terrain breaks up the flat horizon. The silhouettes
-      // stay fixed to the environment while the road and nearby objects move.
-      ctx.fillStyle = "#20372e";
-      ctx.beginPath();
-      ctx.moveTo(0, height * 0.31);
-      ctx.bezierCurveTo(width * 0.16, height * 0.20, width * 0.29, height * 0.34, width * 0.43, height * 0.25);
-      ctx.bezierCurveTo(width * 0.61, height * 0.15, width * 0.75, height * 0.32, width, height * 0.22);
-      ctx.lineTo(width, height * 0.52); ctx.lineTo(0, height * 0.52); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "rgba(91, 119, 88, 0.13)";
-      ctx.beginPath();
-      ctx.moveTo(0, height * 0.39);
-      ctx.bezierCurveTo(width * 0.21, height * 0.30, width * 0.37, height * 0.43, width * 0.58, height * 0.31);
-      ctx.bezierCurveTo(width * 0.77, height * 0.25, width * 0.88, height * 0.40, width, height * 0.34);
-      ctx.lineTo(width, height * 0.58); ctx.lineTo(0, height * 0.58); ctx.closePath(); ctx.fill();
+      // Road shoulders and asphalt are drawn as polygons along the shared path.
+      const routeSamples: number[] = [];
+      for (let distance = current.distance - 210; distance <= current.distance + 510; distance += 5) routeSamples.push(distance);
+      const drawRouteStrip = (leftOffset: number, rightOffset: number, fill: string) => {
+        ctx.beginPath();
+        routeSamples.forEach((distance, index) => {
+          const p = mapPoint(distance, leftOffset);
+          if (index === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        routeSamples.slice().reverse().forEach(distance => {
+          const p = mapPoint(distance, rightOffset); ctx.lineTo(p.x, p.y);
+        });
+        ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+      };
+      drawRouteStrip(-8.4, 8.4, "#9a9a82");
+      drawRouteStrip(-7.2, 7.2, "#343d44");
 
-      // Small grass flecks create surface detail without image assets. Their
-      // spacing is deterministic and scrolls gently with route progress.
-      ctx.strokeStyle = "rgba(151, 177, 132, 0.10)";
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 150; i++) {
-        const x = (i * 97 + (i % 7) * 31) % Math.max(1, width);
-        const y = ((i * 61 + current.distance * 0.42) % (height + 10)) - 5;
-        if (x > left - 24 && x < left + roadWidth + 24) continue;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 2 + (i % 3), y - 3); ctx.stroke();
-      }
-
-      // Roadside trees are positioned from route distance, so they scroll
-      // naturally with the world rather than looking like a static pattern.
-      for (let i = -2; i < 22; i++) {
-        const worldMark = i * 118;
-        const y = egoY - (worldMark - (current.distance % 118)) * pxPerMeter;
-        if (y < -45 || y > height + 45) continue;
-        const scale = clamp(0.42 + (height - y) / height * 0.72, 0.35, 1.15);
-        for (const side of [-1, 1]) {
-          const x = side < 0 ? left - 34 - (i % 3) * 17 : left + roadWidth + 34 + (i % 3) * 17;
-          // Ground shadow and a short trunk anchor the canopy to the roadside.
-          ctx.fillStyle = "rgba(5, 13, 12, 0.24)";
-          ctx.beginPath(); ctx.ellipse(x + 4 * scale, y + 8 * scale, 16 * scale, 5 * scale, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "#493d2d";
-          ctx.fillRect(x - 2.2 * scale, y - 1 * scale, 4.4 * scale, 13 * scale);
-          // Overlapping canopy lobes make the trees read as foliage, not dots.
-          const canopy = i % 3 === 0 ? "#2b4938" : i % 3 === 1 ? "#345440" : "#294236";
-          ctx.fillStyle = canopy;
+      // Four lanes bend with every turn. The center divider remains double yellow.
+      for (let divider = 0; divider <= 4; divider++) {
+        ctx.beginPath();
+        routeSamples.forEach((distance, index) => {
+          const p = mapPoint(distance, (divider - 2) * LANE_WIDTH);
+          if (index === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        });
+        ctx.strokeStyle = divider === 2 ? "#f0d06b" : "rgba(231,238,239,.82)";
+        ctx.lineWidth = divider === 2 ? 3 : 1.5;
+        ctx.setLineDash(divider === 2 ? [] : [10, 9]); ctx.stroke();
+        if (divider === 2) {
           ctx.beginPath();
-          ctx.arc(x - 5 * scale, y - 2 * scale, 9 * scale, 0, Math.PI * 2);
-          ctx.arc(x + 5 * scale, y - 2 * scale, 9.5 * scale, 0, Math.PI * 2);
-          ctx.arc(x, y - 8 * scale, 11 * scale, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = "rgba(133, 164, 113, 0.20)";
-          ctx.beginPath();
-          ctx.arc(x - 4 * scale, y - 9 * scale, 5.5 * scale, 0, Math.PI * 2);
-          ctx.arc(x + 4 * scale, y - 4 * scale, 4.5 * scale, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // Shoulder, rumble strip, and asphalt use separate tones for physical
-      // layering. A subtle center-light gradient avoids the flat gray slab.
-      const shoulder = ctx.createLinearGradient(left - 16, 0, left + roadWidth + 16, 0);
-      shoulder.addColorStop(0, "#68716e");
-      shoulder.addColorStop(0.035, "#343b40");
-      shoulder.addColorStop(0.5, "#424951");
-      shoulder.addColorStop(0.965, "#343b40");
-      shoulder.addColorStop(1, "#68716e");
-      ctx.fillStyle = shoulder;
-      ctx.fillRect(left - 16, 0, roadWidth + 32, height);
-      const asphalt = ctx.createLinearGradient(left, 0, left + roadWidth, 0);
-      asphalt.addColorStop(0, "#252d34");
-      asphalt.addColorStop(0.18, "#343c44");
-      asphalt.addColorStop(0.52, "#3b444c");
-      asphalt.addColorStop(0.82, "#343c44");
-      asphalt.addColorStop(1, "#252d34");
-      ctx.fillStyle = asphalt;
-      ctx.fillRect(left + 5, 0, roadWidth - 10, height);
-
-      // Fine asphalt grain and faint longitudinal wear lines (deterministic,
-      // low-contrast, and attached to the moving road surface).
-      ctx.fillStyle = "rgba(205, 215, 221, 0.055)";
-      for (let i = 0; i < 115; i++) {
-        const y = ((i * 47 + current.distance * 3.1) % (height + 12)) - 6;
-        const x = left + 12 + ((i * 73) % Math.max(1, roadWidth - 24));
-        ctx.fillRect(x, y, i % 4 === 0 ? 2 : 1, 1);
-      }
-      ctx.strokeStyle = "rgba(15, 20, 25, 0.22)";
-      ctx.lineWidth = 1;
-      for (let track = 0; track < 4; track++) {
-        const x = left + lanePx * (track + 0.5) + (track % 2 ? 8 : -8);
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
-      }
-
-      // Raised-looking edge lines and reflective rumble-strip ticks.
-      ctx.fillStyle = "#d6dce0";
-      ctx.fillRect(left + 7, 0, 2, height);
-      ctx.fillRect(left + roadWidth - 9, 0, 2, height);
-      ctx.fillStyle = "#d9c36e";
-      ctx.fillRect(left + 3, 0, 3, height);
-      ctx.fillRect(left + roadWidth - 6, 0, 3, height);
-      ctx.fillStyle = "rgba(225, 232, 234, 0.28)";
-      for (let i = 0; i < 42; i++) {
-        const y = ((i * 37 + current.distance * 2.2) % (height + 18)) - 9;
-        ctx.fillRect(left + 12, y, 2, 8);
-        ctx.fillRect(left + roadWidth - 14, y, 2, 8);
-      }
-      const dashOffset = (current.distance * pxPerMeter * 0.9) % 62;
-      ctx.lineWidth = 2;
-      for (let lane = 1; lane < 4; lane++) {
-        const x = left + lane * lanePx;
-        ctx.strokeStyle = lane === 2 ? "#f0d06b" : "#d3d9dc";
-        ctx.setLineDash(lane === 2 ? [] : [25, 24]);
-        ctx.lineDashOffset = -dashOffset;
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
-        if (lane === 2) {
-          ctx.strokeStyle = "#f0d06b"; ctx.beginPath(); ctx.moveTo(x + 5, 0); ctx.lineTo(x + 5, height); ctx.stroke();
+          routeSamples.forEach((distance, index) => {
+            const p = mapPoint(distance, (divider - 2) * LANE_WIDTH + 0.22);
+            if (index === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+          });
+          ctx.strokeStyle = "#f0d06b"; ctx.lineWidth = 1.2; ctx.stroke();
         }
       }
       ctx.setLineDash([]);
-      // Roadside speed-limit boards, repeated along the route for a clear visual cue.
-      for (let board = 0; board < 5; board++) {
-        const routeS = Math.floor(current.distance / 500) * 500 + board * 500 + 120;
-        const relative = routeS - current.distance;
-        const boardY = egoY - relative * pxPerMeter;
-        if (boardY < -45 || boardY > height + 45) continue;
-        const boardX = left + roadWidth + 27;
-        ctx.fillStyle = "#f7f7f2";
-        ctx.beginPath(); ctx.arc(boardX, boardY, 17, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#d84d4d"; ctx.lineWidth = 4; ctx.stroke();
-        ctx.fillStyle = "#202b36"; ctx.font = "bold 10px sans-serif"; ctx.textAlign = "center";
-        ctx.fillText(String(SPEED_LIMIT_MPH), boardX, boardY + 4);
-      }
-      ctx.fillStyle = "#f1d477"; ctx.font = "bold 11px monospace"; ctx.textAlign = "right";
-      ctx.fillText("SPEED LIMIT " + SPEED_LIMIT_MPH + " MPH", width - 14, 42);
-      // Direction arrows: the left two lanes travel toward the viewer; right two travel away.
-      for (let y = -70 + dashOffset; y < height + 90; y += 130) {
-        for (let lane = 0; lane < 4; lane++) {
-          const x = left + lanePx * (lane + 0.5);
-          ctx.save(); ctx.translate(x, y); if (lane < 2) ctx.rotate(Math.PI);
-          ctx.strokeStyle = "#aebbc4"; ctx.globalAlpha = 0.42; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(0, 15); ctx.lineTo(0, -13); ctx.lineTo(-7, -4); ctx.moveTo(0, -13); ctx.lineTo(7, -4); ctx.stroke(); ctx.restore();
+
+      // Small blocks and trees are attached to route coordinates, not screen edges.
+      for (let mark = Math.floor((current.distance - 180) / 105) * 105; mark < current.distance + 500; mark += 105) {
+        for (const side of [-1, 1]) {
+          const p = mapPoint(mark, side * 11.5);
+          if (p.forward < -220 || p.forward > 520) continue;
+          const size = clamp(12 * mapScale, 7, 13);
+          ctx.fillStyle = "#26332d";
+          ctx.fillRect(p.x - size * 0.65, p.y - size * 0.65, size * 1.3, size * 1.3);
+          ctx.fillStyle = side < 0 ? "#9b9a83" : "#899b9d";
+          ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+          ctx.fillStyle = "#d4c8a7";
+          ctx.fillRect(p.x - size * .28, p.y - size * .28, size * .18, size * .18);
+          ctx.fillRect(p.x + size * .1, p.y - size * .28, size * .18, size * .18);
         }
       }
 
-      // Fixed hazards are placed in route coordinates, so the ego car meets them ahead.
+      // Route-based traffic and hazards now occupy the exact same lanes in both views.
       for (const hazard of hazards) {
-        const relative = hazard.s - current.distance;
-        const y = egoY - relative * pxPerMeter;
-        if (y < -60 || y > height + 60) continue;
-        const x = left + lanePx * (hazard.lane + 0.5);
+        const p = mapPoint(hazard.s, (hazard.lane - 1.5) * LANE_WIDTH);
+        if (p.forward < -30 || p.forward > 520) continue;
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.heading);
         if (hazard.kind === "barrier") {
-          ctx.fillStyle = "#f4f1e8"; ctx.fillRect(x - 18, y - 9, 36, 18);
-          ctx.fillStyle = "#df6a48"; for (let k = -14; k <= 14; k += 14) ctx.fillRect(x + k, y - 9, 7, 18);
-          ctx.strokeStyle = "#fff1ce"; ctx.strokeRect(x - 18, y - 9, 36, 18);
+          ctx.fillStyle = "#e36b4c"; ctx.fillRect(-12, -5, 24, 10);
+          ctx.fillStyle = "#fff0d0"; ctx.fillRect(-7, -5, 4, 10); ctx.fillRect(4, -5, 4, 10);
         } else {
-          ctx.fillStyle = "#f5a14e"; ctx.beginPath(); ctx.moveTo(x, y - 13); ctx.lineTo(x - 10, y + 11); ctx.lineTo(x + 10, y + 11); ctx.closePath(); ctx.fill();
-          ctx.fillStyle = "#fff1d0"; ctx.fillRect(x - 6, y + 2, 12, 3);
+          ctx.fillStyle = "#f4a04e"; ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(-6, 6); ctx.lineTo(6, 6); ctx.closePath(); ctx.fill();
         }
+        ctx.restore();
       }
-
-      // Signal gantries and stop lines, with a time-based red/amber/green cycle.
-      let nearestSignal = "GREEN";
       for (const signal of signals) {
-        const relative = signal.s - current.distance;
-        const y = egoY - relative * pxPerMeter;
-        if (y < -55 || y > height + 55) continue;
-        const cycle = (current.elapsed + signal.s * 0.013) % 24;
+        const p = mapPoint(signal.s, 7.8);
+        if (p.forward < -20 || p.forward > 500) continue;
+        const cycle = (current.elapsed + signal.s * .013) % 24;
         signal.phase = cycle < 10 ? "green" : cycle < 14 ? "yellow" : "red";
-        if (relative > 0 && relative < 85) nearestSignal = signal.phase.toUpperCase();
-        // The signal gantry and stop lines serve only our-direction lanes 2
-        // and 3. No signal hardware is drawn over the oncoming carriageway.
-        ctx.fillStyle = "#1c252d"; ctx.fillRect(left + lanePx * 2, y - 32, lanePx * 2, 6);
-        for (const signalLane of [2, 3]) {
-          const signalX = left + lanePx * (signalLane + 0.5);
-          ctx.fillStyle = "#252e37"; ctx.fillRect(signalX - 5, y - 28, 10, 40);
-          const colors = ["#df5754", "#e5b34e", "#51c77d"];
-          const active = signal.phase === "red" ? 0 : signal.phase === "yellow" ? 1 : 2;
-          colors.forEach((color, i) => {
-            ctx.fillStyle = i === active ? color : "#4b555d";
-            ctx.beginPath(); ctx.arc(signalX, y - 20 + i * 10, 4, 0, Math.PI * 2); ctx.fill();
-          });
-          ctx.strokeStyle = "#f1d477"; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.moveTo(signalX - lanePx * 0.42, y + 14); ctx.lineTo(signalX + lanePx * 0.42, y + 14); ctx.stroke();
-          if (relative > 0 && relative < 34 && signal.phase !== "green") {
-            ctx.fillStyle = "#f4d16f"; ctx.font = "600 10px sans-serif"; ctx.textAlign = "center";
-            ctx.fillText("STOP", signalX, y + 29);
-          }
-        }
+        ctx.fillStyle = signal.phase === "red" ? "#ef6661" : signal.phase === "yellow" ? "#e8bd58" : "#60d59a";
+        ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fill();
       }
-      current.signal = nearestSignal;
+      current.signal = signals.find(signal => signal.s >= current.distance)?.phase.toUpperCase() ?? "GREEN";
 
-      // Traffic: opposite-direction vehicles approach; same-direction cars pace the ego vehicle.
       for (const car of current.traffic) {
-        const relative = car.s - current.distance;
-        const y = egoY - relative * pxPerMeter;
-        if (y < -70 || y > height + 70) continue;
-        const x = left + lanePx * (car.lane + 0.5);
-        drawCar(x, y, lanePx * 0.48, 42, car.color, false, car.lane < 2);
+        const p = mapPoint(car.s, (car.lane - 1.5) * LANE_WIDTH);
+        if (p.forward < -35 || p.forward > 520) continue;
+        drawCar(p.x, p.y, 13, 25, car.color, false, false, p.heading);
+      }
+      const ego = mapPoint(current.distance, (current.lane - 1.5) * LANE_WIDTH);
+      drawCar(ego.x, ego.y, 19, 36, current.crashed ? "#bd4d4d" : "#3b9be0", true, false, mapCamera.heading);
+
+      // Turn markers are placed at their real route coordinates.
+      for (const turn of routeTurns) {
+        const p = mapPoint(turn.s, 0);
+        if (p.forward < 0 || p.forward > 490) continue;
+        ctx.fillStyle = "#102638"; ctx.strokeStyle = "#8bcfff"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#d8efff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
+        ctx.fillText(turn.direction > 0 ? "↱" : "↰", p.x, p.y + 4);
       }
 
-      const egoX = left + lanePx * (current.lane + 0.5);
-      drawCar(egoX, egoY, lanePx * 0.52, 50, current.crashed ? "#bd4d4d" : "#3b9be0", true);
-      // Start marker and distance labels make direction obvious.
-      if (current.distance < 85) {
-        ctx.fillStyle = "#79d5a6"; ctx.font = "700 12px monospace"; ctx.textAlign = "center";
-        ctx.fillText("START  →  ROUTE 0", width / 2, height - 18);
-      }
-      ctx.fillStyle = "#e5edf4"; ctx.font = "11px monospace"; ctx.textAlign = "left";
-      ctx.fillText("4-LANE TWO-WAY ROAD", 14, 22);
-      ctx.fillStyle = "#aab9c7"; ctx.fillText((Math.max(0, ROUTE_LENGTH - current.distance) * 3.28084).toFixed(0) + " FT TO FINISH", 14, 40);
-      ctx.textAlign = "right"; ctx.fillStyle = "#9fb4c5"; ctx.fillText("← ONCOMING  |  YOUR DIRECTION →", width - 14, 22);
+      ctx.fillStyle = "#e8f0f5"; ctx.font = "11px monospace"; ctx.textAlign = "left";
+      ctx.fillText("SHARED ROUTE MAP  ·  4 LANES", 14, 22);
+      ctx.fillStyle = "#aab9c7";
+      ctx.fillText((Math.max(0, ROUTE_LENGTH - current.distance) * 3.28084).toFixed(0) + " FT TO ARRIVAL", 14, 40);
+      ctx.textAlign = "right"; ctx.fillStyle = "#9fb4c5";
+      ctx.fillText(destination === "walmart" ? "WALMART  ·  RIGHT THEN LEFT" : "H-E-B  ·  LEFT THEN RIGHT", width - 14, 22);
       if (current.crashed) {
         ctx.fillStyle = "#7b1f27cc"; ctx.fillRect(width * 0.18, height * 0.38, width * 0.64, 62);
         ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "700 18px sans-serif"; ctx.fillText("CONTACT DETECTED · RESET TO CONTINUE", width / 2, height * 0.38 + 37);
