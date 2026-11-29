@@ -125,7 +125,7 @@ export default function Dashboard() {
         <nav>
           <a className="nav-item active" href="#overview"><span aria-hidden="true">◫</span> Overview</a>
           <a className="nav-item" href="#destinations"><span aria-hidden="true">⌖</span> Destinations</a>
-          <a className="nav-item" href="#simulation"><span aria-hidden="true">⌁</span> Simulation</a>
+          <a className="nav-item" href="#simulation"><span aria-hidden="true">⌁</span> Simulation</a>\n          <a className="nav-item" href="/3d-preview"><span aria-hidden="true">▧</span> 3D Environment</a>
           <a className="nav-item" href="#benchmarks"><span aria-hidden="true">▥</span> Benchmarks</a>
           <a className="nav-item" href="#sensor-data"><span aria-hidden="true">◉</span> Telemetry</a>
           <a className="nav-item" href="#experiments"><span aria-hidden="true">⌘</span> Experiments</a>
