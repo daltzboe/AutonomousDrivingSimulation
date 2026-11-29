@@ -430,6 +430,9 @@ export default function RoadEnvironment3D({ cameraMode, snapshot }: Props) {
       const egoZ = -data.distance;
       egoVehicle.position.set(laneX(data.lane), 0, egoZ);
       egoVehicle.rotation.y = 0;
+      // Driver view is a clean forward-facing POV: hide the entire ego car
+      // (body, glass, dashboard and steering wheel). Keep it visible in Surround.
+      egoVehicle.visible = cameraModeRef.current !== "driver";
 
       const activeTraffic = new Set<number>();
       for (const car of data.traffic) {
