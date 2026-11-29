@@ -311,14 +311,14 @@ export default function RoadSimulation({ running, controller, scenario, destinat
         // Small storefronts, offices and houses create a recognizable town setting.
         const buildingColors = ["#b9a58d", "#8e9eaa", "#c2b8a0", "#a7b4a0", "#9cabb8"];
         for (let mark = Math.ceil(current.distance / 130) * 130 + 70; mark < current.distance + 430; mark += 130) {
-          const base = projectPoint(mark, 9.5);
-          const opposite = projectPoint(mark + 18, -9.5);
+          const base = projectPoint(mark, 7.6);
+          const opposite = projectPoint(mark + 18, -7.6);
           for (const [point, side] of [[base, 1], [opposite, -1]] as const) {
             if (point.forward < 0 || point.forward > 420) continue;
             const scale = point.scale;
-            const w = Math.max(5, 26 * scale);
-            const h = Math.max(5, 24 * scale);
-            const x = point.x + side * w * .55;
+            const w = Math.max(7, 38 * scale);
+            const h = Math.max(7, 32 * scale);
+            const x = point.x;
             const y = point.y - h;
             ctx.fillStyle = "rgba(0,0,0,.2)";
             ctx.fillRect(x - w * .58, point.y - 2, w * 1.16, 4 * scale);
