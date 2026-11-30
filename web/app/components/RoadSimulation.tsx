@@ -74,7 +74,11 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
       hazards = [];
       if (scenario === "center") hazards.push({ s: routeS(420), lane: 2, kind: "barrier" });
       if (scenario === "edge") hazards.push({ s: routeS(390), lane: 2, kind: "cone", lateralOffset: 0.34 });
-      if (scenario === "outside") hazards.push({ s: routeS(520), lane: 1, kind: "barrier" }, { s: routeS(1180), lane: 0, kind: "cone" }, { s: routeS(2080), lane: 3, kind: "barrier" });
+      if (scenario === "outside") hazards.push(
+        { s: routeS(520), lane: 3, kind: "barrier", lateralOffset: 0.58 },
+        { s: routeS(1180), lane: 0, kind: "cone", lateralOffset: -0.58 },
+        { s: routeS(2080), lane: 3, kind: "barrier", lateralOffset: 0.58 },
+      );
       // Multiple hazards are staggered so at least one same-direction lane
       // remains open at each obstacle, making the one-mile route traversable.
       if (scenario === "multiple") hazards.push({ s: routeS(300), lane: 3, kind: "barrier" }, { s: routeS(650), lane: 2, kind: "cone" }, { s: routeS(1000), lane: 3, kind: "barrier" }, { s: routeS(1350), lane: 2, kind: "cone" }, { s: routeS(1550), lane: 3, kind: "barrier" });
@@ -101,10 +105,9 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         { id: 16, lane: 3, laneTarget: 3, s: routeS(1510), speed: 17, color: COLORS[3] },
       ];
 
-      // Center-obstacle test: keep the adjacent travel lane clear at the
-      // first obstruction so the autonomous response can be evaluated
-      // cleanly. Other scenarios retain the normal traffic distribution.
-      if (scenario === "center" || scenario === "edge") {
+      // Focused obstacle tests use a predictable traffic layout so the
+      // vehicle response can be evaluated without unrelated cut-ins.
+      if (scenario === "center" || scenario === "edge" || scenario === "outside") {
         const testTraffic = new Map<number, number>([
           [9, scenario === "center" ? 820 : 900], [10, 1210], [11, 1610], [12, 2050],
           [13, 900], [14, 1300], [15, 1700], [16, 2100],
