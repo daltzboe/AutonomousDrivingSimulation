@@ -81,7 +81,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
       );
       // Multiple hazards are staggered so at least one same-direction lane
       // remains open at each obstacle, making the one-mile route traversable.
-      if (scenario === "multiple") hazards.push({ s: routeS(300), lane: 3, kind: "barrier" }, { s: routeS(650), lane: 2, kind: "cone" }, { s: routeS(1000), lane: 3, kind: "barrier" }, { s: routeS(1350), lane: 2, kind: "cone" }, { s: routeS(1550), lane: 3, kind: "barrier" });
+      if (scenario === "multiple") hazards.push({ s: routeS(300), lane: 3, kind: "barrier" }, { s: routeS(650), lane: 2, kind: "cone" }, { s: routeS(1000), lane: 3, kind: "barrier" }, { s: routeS(1350), lane: 2, kind: "cone" }, { s: routeS(1550), lane: 2, kind: "barrier" });
       signals = [480, 1040, 1580, 2180, 2580].map((distance, i) => ({ s: routeS(distance), phase: i % 3 === 0 ? "red" : "green" }));
       // Start with a balanced stream of traffic in every lane. Vehicles are
       // staggered longitudinally so the road feels populated without spawning
@@ -107,10 +107,10 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
 
       // Focused obstacle tests use a predictable traffic layout so the
       // vehicle response can be evaluated without unrelated cut-ins.
-      if (scenario === "center" || scenario === "edge" || scenario === "outside") {
+      if (scenario === "center" || scenario === "edge" || scenario === "outside" || scenario === "multiple") {
         const testTraffic = new Map<number, number>([
-          [9, scenario === "center" ? 820 : 900], [10, 1210], [11, 1610], [12, 2050],
-          [13, 900], [14, 1300], [15, 1700], [16, 2100],
+          [9, scenario === "center" ? 820 : scenario === "multiple" ? 500 : 900], [10, scenario === "multiple" ? 1200 : 1210], [11, scenario === "multiple" ? 1800 : 1610], [12, scenario === "multiple" ? 2400 : 2050],
+          [13, scenario === "multiple" ? 850 : 900], [14, scenario === "multiple" ? 1450 : 1300], [15, scenario === "multiple" ? 2050 : 1700], [16, scenario === "multiple" ? 2650 : 2100],
         ]);
         s.traffic.forEach((car) => {
           const testDistance = testTraffic.get(car.id);
@@ -960,8 +960,9 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
           const rearGap = rear ? current.distance - rear.s : Infinity;
           const rearClosingSpeed = rear ? Math.max(0, rear.speed - current.speed) : 0;
           const rearSafeGap = Math.max(16, 12 + rearClosingSpeed * 1.4);
+          const hazardLookahead = scenario === "multiple" ? 230 : Math.max(95, current.speed * 3.2);
           const laneHasHazard = hazards.some(h => h.lane === lane &&
-            h.s > current.distance - 10 && h.s - current.distance < Math.max(95, current.speed * 3.2));
+            h.s > current.distance - 10 && h.s - current.distance < hazardLookahead);
           return !laneHasHazard && frontGap > requiredFrontGap && rearGap > rearSafeGap;
         };
 
@@ -997,6 +998,19 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
           // small in-lane correction instead of changing lanes completely.
           if (needsLaneEdgeAdjustment) desiredLane = 1.68;
           else if (current.distance > laneEdgeCone.s + 24) desiredLane = 2;
+        }
+
+        // The multiple-obstacle course alternates blockages between the two
+        // same-direction lanes. Return to the preferred inner lane only after
+        // the current blockage is cleared and the next opening is confirmed.
+        if (scenario === "multiple" && !laneChangeInProgress) {
+          const hazardInCurrentLane = hazards
+            .filter(h => h.lane === egoLane && h.s > current.distance - 10)
+            .sort((a, b) => a.s - b.s)[0];
+          const currentLaneHazardGap = hazardInCurrentLane ? hazardInCurrentLane.s - current.distance : Infinity;
+          if (egoLane === 3 && currentLaneHazardGap > 34 && laneIsSafe(2, Math.max(30, current.speed * 1.5))) {
+            desiredLane = 2;
+          }
         }
 
         if (scenario === "center" && egoLane === 3 && !laneChangeInProgress) {
