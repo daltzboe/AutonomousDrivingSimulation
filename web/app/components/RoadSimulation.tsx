@@ -72,7 +72,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
 
     const createWorld = () => {
       hazards = [];
-      if (scenario === "center") hazards.push({ s: routeS(330), lane: 3, kind: "barrier" }, { s: routeS(1120), lane: 2, kind: "cone" }, { s: routeS(1920), lane: 3, kind: "barrier" });
+      if (scenario === "center") hazards.push({ s: routeS(420), lane: 2, kind: "barrier" });
       if (scenario === "edge") hazards.push({ s: routeS(390), lane: 3, kind: "cone" }, { s: routeS(960), lane: 2, kind: "barrier" }, { s: routeS(1660), lane: 2, kind: "cone" });
       if (scenario === "outside") hazards.push({ s: routeS(520), lane: 1, kind: "barrier" }, { s: routeS(1180), lane: 0, kind: "cone" }, { s: routeS(2080), lane: 3, kind: "barrier" });
       // Multiple hazards are staggered so at least one same-direction lane
@@ -100,6 +100,21 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         { id: 15, lane: 3, laneTarget: 3, s: routeS(1100), speed: 13, color: COLORS[2] },
         { id: 16, lane: 3, laneTarget: 3, s: routeS(1510), speed: 17, color: COLORS[3] },
       ];
+
+      // Center-obstacle test: keep the adjacent travel lane clear at the
+      // first obstruction so the autonomous response can be evaluated
+      // cleanly. Other scenarios retain the normal traffic distribution.
+      if (scenario === "center") {
+        const centerTestTraffic = new Map<number, number>([
+          [9, 820], [10, 1210], [11, 1610], [12, 2050],
+          [13, 900], [14, 1300], [15, 1700], [16, 2100],
+        ]);
+        s.traffic.forEach((car) => {
+          const testDistance = centerTestTraffic.get(car.id);
+          if (testDistance !== undefined) car.s = routeS(testDistance);
+        });
+      }
+
       spawnId = 17;
       nextTrafficSpawnDistance = routeS(150);
       midRouteTrafficAdded = false;
@@ -966,6 +981,17 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         const shouldQueueInLane = waitingBehindRedLight || stoppedVehicleAhead;
         // Complete an initiated lane change before evaluating another one.
         const laneChangeInProgress = Math.abs(current.lane - current.laneTarget) > 0.12;
+
+        // After clearing the center-lane barrier, return to the original
+        // travel lane only when it has a safe front/rear gap.
+        if (scenario === "center" && egoLane === 3 && !laneChangeInProgress) {
+          const clearedCenterBarrier = hazards.some(h =>
+            h.lane === 2 && current.distance > h.s + 34
+          );
+          if (clearedCenterBarrier && laneIsSafe(2, Math.max(28, current.speed * 1.4))) {
+            desiredLane = 2;
+          }
+        }
 
         // Avoid weaving when adjacent lanes offer nearly identical progress.
         // Overtake only when a safe lane has a clearly larger front gap.
