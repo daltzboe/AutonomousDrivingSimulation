@@ -114,7 +114,9 @@ export default function EnvironmentPreviewPage() {
                 ? "A barrier blocks the vehicle's current lane. Expected response: detect the obstruction, check the adjacent lane, merge only when the gap is safe, pass the barrier, then return to the original lane when clear."
                 : scenario === "edge"
                   ? "A cone sits near the right edge of the current lane. Expected response: detect its lateral position, make a small correction within the same lane, pass with clearance, then smoothly recenter without an unnecessary full lane change."
-                  : "Scenario-specific driving behavior will be added and validated one test at a time."}
+                  : scenario === "outside"
+                    ? "Obstacles are placed beyond the painted road-edge lines on the shoulders. Expected response: recognize that they are outside the drivable lanes, maintain the current lane and speed when safe, and avoid unnecessary braking or swerving."
+                    : "Scenario-specific driving behavior will be added and validated one test at a time."}
             </p>
           </div>
         </section>
