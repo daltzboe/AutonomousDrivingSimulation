@@ -68,6 +68,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
     let midRouteTrafficAdded = false;
     let hazards: Hazard[] = [];
     let signals: Signal[] = [];
+    let egoLaneChangeCooldown = 0;
     const s = stateRef.current;
 
     const createWorld = () => {
@@ -919,6 +920,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
       const current = stateRef.current;
       if (runningRef.current && current.distance < ROUTE_LENGTH) {
         current.elapsed += dt;
+        egoLaneChangeCooldown = Math.max(0, egoLaneChangeCooldown - dt);
         const egoLane = Math.round(current.lane);
         const aheadHazard = hazards
           .filter(h => h.lane === egoLane && h.s >= current.distance)
@@ -1003,7 +1005,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         // The multiple-obstacle course alternates blockages between the two
         // same-direction lanes. Return to the preferred inner lane only after
         // the current blockage is cleared and the next opening is confirmed.
-        if (scenario === "multiple" && !laneChangeInProgress) {
+        if (scenario === "multiple" && !laneChangeInProgress && egoLaneChangeCooldown <= 0) {
           const hazardInCurrentLane = hazards
             .filter(h => h.lane === egoLane && h.s > current.distance - 10)
             .sort((a, b) => a.s - b.s)[0];
@@ -1024,7 +1026,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
 
         // Avoid weaving when adjacent lanes offer nearly identical progress.
         // Overtake only when a safe lane has a clearly larger front gap.
-        if ((needsObstacleAvoidance || needsTrafficAvoidance) && !shouldQueueInLane && !laneChangeInProgress) {
+        if ((needsObstacleAvoidance || (needsTrafficAvoidance && egoLaneChangeCooldown <= 0)) && !shouldQueueInLane && !laneChangeInProgress) {
           const requiredGap = needsObstacleAvoidance ? Math.max(32, current.speed * 1.8) : Math.max(24, current.speed * 1.35);
           const candidates = [2, 3]
             .filter(lane => lane !== egoLane)
@@ -1035,9 +1037,15 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
               return { lane, frontGap: front ? front.s - current.distance : Infinity };
             })
             .sort((a, b) => b.frontGap - a.frontGap);
+          // Do not overtake traffic that is travelling at roughly our
+          // speed. Require a substantial, sustained gap advantage so tiny
+          // changes in two similar lanes cannot trigger repeated lane swaps.
+          const meaningfulOvertake = sameLaneTraffic !== undefined &&
+            sameLaneTraffic.speed < current.speed - 1.8;
           const bestLane = candidates.find(candidate =>
             laneIsSafe(candidate.lane, requiredGap) &&
-            (needsObstacleAvoidance || candidate.frontGap > carGap + 24));
+            (needsObstacleAvoidance ||
+              (meaningfulOvertake && candidate.frontGap > carGap + 55)));
           if (bestLane !== undefined) {
             desiredLane = bestLane.lane;
           } else if (needsObstacleAvoidance) {
@@ -1078,6 +1086,11 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
           current.mode = "CRUISE";
         }
         if (brake && targetSpeed > current.speed) targetSpeed = current.speed;
+        if (Math.abs(desiredLane - current.laneTarget) > 0.15) {
+          // Hold the selected lane for several seconds after each maneuver.
+          // Obstacle avoidance can still override this hold when necessary.
+          egoLaneChangeCooldown = 7;
+        }
         current.laneTarget = desiredLane;
         current.lane += (current.laneTarget - current.lane) * Math.min(1, dt * 1.25);
         // Faster, responsive launch after green while preserving smooth braking.
