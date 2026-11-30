@@ -112,7 +112,9 @@ export default function EnvironmentPreviewPage() {
             <p style={{ color: "#b5c5d2", fontSize: 10, lineHeight: 1.55, margin: "5px 0 0" }}>
               {scenario === "center"
                 ? "A barrier blocks the vehicle's current lane. Expected response: detect the obstruction, check the adjacent lane, merge only when the gap is safe, pass the barrier, then return to the original lane when clear."
-                : "Scenario-specific driving behavior will be added and validated one test at a time."}
+                : scenario === "edge"
+                  ? "A cone sits near the right edge of the current lane. Expected response: detect its lateral position, make a small correction within the same lane, pass with clearance, then smoothly recenter without an unnecessary full lane change."
+                  : "Scenario-specific driving behavior will be added and validated one test at a time."}
             </p>
           </div>
         </section>
