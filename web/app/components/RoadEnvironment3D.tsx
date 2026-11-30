@@ -553,7 +553,7 @@ export default function RoadEnvironment3D({ cameraMode, snapshot, destination }:
           hazardObjects.set(index, object);
           scene.add(object);
         }
-        object.position.set(laneX(hazard.lane), 0, -hazard.s);
+        object.position.set(laneX(hazard.lane + (hazard.lateralOffset ?? 0)), 0, -hazard.s);
       });
       for (const [index, object] of hazardObjects) {
         if (index >= data.hazards.length) {
