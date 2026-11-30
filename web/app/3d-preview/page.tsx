@@ -116,7 +116,9 @@ export default function EnvironmentPreviewPage() {
                   ? "A cone sits near the right edge of the current lane. Expected response: detect its lateral position, make a small correction within the same lane, pass with clearance, then smoothly recenter without an unnecessary full lane change."
                   : scenario === "outside"
                     ? "Obstacles are placed beyond the painted road-edge lines on the shoulders. Expected response: recognize that they are outside the drivable lanes, maintain the current lane and speed when safe, and avoid unnecessary braking or swerving."
-                    : "Scenario-specific driving behavior will be added and validated one test at a time."}
+                    : scenario === "multiple"
+                      ? "Several barriers and cones alternate between the two travel lanes. Expected response: scan ahead, choose the next lane with a clear hazard buffer, make one deliberate lane change at a time, and return smoothly only when the next opening is safe."
+                      : "Clear-road test: maintain a steady lane, respect the 45 MPH limit, and avoid unnecessary braking or lane changes."}
             </p>
           </div>
         </section>
