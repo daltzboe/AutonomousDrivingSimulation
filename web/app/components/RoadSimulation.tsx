@@ -963,9 +963,9 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         };
 
         const obstacleGap = aheadHazard ? aheadHazard.s - current.distance : Infinity;
-        const laneEdgeCone = controller === "intelligent" && scenario === "edge" &&
-          aheadHazard?.kind === "cone" && (aheadHazard.lateralOffset ?? 0) > 0.2
-          ? aheadHazard : undefined;
+        const laneEdgeCone = controller === "intelligent" && scenario === "edge"
+          ? hazards.find(h => h.kind === "cone" && h.lane === 2 && (h.lateralOffset ?? 0) > 0.2)
+          : undefined;
         const laneEdgeConeGap = laneEdgeCone ? laneEdgeCone.s - current.distance : Infinity;
         const needsLaneEdgeAdjustment = laneEdgeConeGap < Math.max(58, current.speed * 3.0) && laneEdgeConeGap > -24;
         const carGap = sameLaneTraffic ? sameLaneTraffic.s - current.distance : Infinity;
