@@ -8,7 +8,7 @@ type Scenario = "clear" | "center" | "edge" | "outside" | "multiple";
 type DrivingMode = "CRUISE" | "APPROACH" | "AVOID" | "BRAKE";
 export type Destination = "utsa-rec" | "utsa-downtown";
 export type TrafficCar = { id: number; lane: number; laneTarget?: number; laneChangeCooldown?: number; s: number; speed: number; color: string };
-export type Hazard = { s: number; lane: number; kind: "barrier" | "cone" };
+export type Hazard = { s: number; lane: number; kind: "barrier" | "cone"; lateralOffset?: number };
 export type Signal = { s: number; phase: "green" | "yellow" | "red" };
 export type SimulationTelemetry = {
   speed: number; progress: number; elapsed: number; lane: number; signal: string;
@@ -73,7 +73,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
     const createWorld = () => {
       hazards = [];
       if (scenario === "center") hazards.push({ s: routeS(420), lane: 2, kind: "barrier" });
-      if (scenario === "edge") hazards.push({ s: routeS(390), lane: 3, kind: "cone" }, { s: routeS(960), lane: 2, kind: "barrier" }, { s: routeS(1660), lane: 2, kind: "cone" });
+      if (scenario === "edge") hazards.push({ s: routeS(390), lane: 2, kind: "cone", lateralOffset: 0.34 });
       if (scenario === "outside") hazards.push({ s: routeS(520), lane: 1, kind: "barrier" }, { s: routeS(1180), lane: 0, kind: "cone" }, { s: routeS(2080), lane: 3, kind: "barrier" });
       // Multiple hazards are staggered so at least one same-direction lane
       // remains open at each obstacle, making the one-mile route traversable.
@@ -104,13 +104,13 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
       // Center-obstacle test: keep the adjacent travel lane clear at the
       // first obstruction so the autonomous response can be evaluated
       // cleanly. Other scenarios retain the normal traffic distribution.
-      if (scenario === "center") {
-        const centerTestTraffic = new Map<number, number>([
-          [9, 820], [10, 1210], [11, 1610], [12, 2050],
+      if (scenario === "center" || scenario === "edge") {
+        const testTraffic = new Map<number, number>([
+          [9, scenario === "center" ? 820 : 900], [10, 1210], [11, 1610], [12, 2050],
           [13, 900], [14, 1300], [15, 1700], [16, 2100],
         ]);
         s.traffic.forEach((car) => {
-          const testDistance = centerTestTraffic.get(car.id);
+          const testDistance = testTraffic.get(car.id);
           if (testDistance !== undefined) car.s = routeS(testDistance);
         });
       }
@@ -442,7 +442,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         .sort((a, b) => b.relative - a.relative);
       for (const item of visibleHazards) {
         const { hazard, relative } = item;
-        const p = project(hazard.lane, relative);
+        const p = project(hazard.lane + (hazard.lateralOffset ?? 0), relative);
         const scale = p.scale;
         const w = (hazard.kind === "barrier" ? 43 : 24) * scale;
         const h = (hazard.kind === "barrier" ? 25 : 34) * scale;
@@ -821,7 +821,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         const relative = hazard.s - current.distance;
         const y = egoY - relative * pxPerMeter;
         if (y < -60 || y > height + 60) continue;
-        const x = left + lanePx * (hazard.lane + 0.5);
+        const x = left + lanePx * (hazard.lane + 0.5 + (hazard.lateralOffset ?? 0));
         if (hazard.kind === "barrier") {
           ctx.fillStyle = "#f4f1e8"; ctx.fillRect(x - 18, y - 9, 36, 18);
           ctx.fillStyle = "#df6a48"; for (let k = -14; k <= 14; k += 14) ctx.fillRect(x + k, y - 9, 7, 18);
@@ -963,9 +963,14 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         };
 
         const obstacleGap = aheadHazard ? aheadHazard.s - current.distance : Infinity;
+        const laneEdgeCone = controller === "intelligent" && scenario === "edge" &&
+          aheadHazard?.kind === "cone" && (aheadHazard.lateralOffset ?? 0) > 0.2
+          ? aheadHazard : undefined;
+        const laneEdgeConeGap = laneEdgeCone ? laneEdgeCone.s - current.distance : Infinity;
+        const needsLaneEdgeAdjustment = laneEdgeConeGap < Math.max(58, current.speed * 3.0) && laneEdgeConeGap > -24;
         const carGap = sameLaneTraffic ? sameLaneTraffic.s - current.distance : Infinity;
         const obstacleManeuverDistance = Math.max(72, current.speed * 3.8);
-        const needsObstacleAvoidance = obstacleGap < obstacleManeuverDistance;
+        const needsObstacleAvoidance = obstacleGap < obstacleManeuverDistance && !needsLaneEdgeAdjustment;
         const closingSpeedToLead = sameLaneTraffic ? Math.max(0, current.speed - sameLaneTraffic.speed) : 0;
         const leadBrakingDistance = current.speed * 1.25 + (current.speed * current.speed) / (2 * 6.2);
         const needsTrafficAvoidance = carGap < Math.max(42, leadBrakingDistance + 12, current.speed * 2.6);
@@ -984,6 +989,13 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
 
         // After clearing the center-lane barrier, return to the original
         // travel lane only when it has a safe front/rear gap.
+        if (scenario === "edge" && laneEdgeCone && !laneChangeInProgress) {
+          // The cone sits near the right edge of the current lane. Make a
+          // small in-lane correction instead of changing lanes completely.
+          if (needsLaneEdgeAdjustment) desiredLane = 1.68;
+          else if (current.distance > laneEdgeCone.s + 24) desiredLane = 2;
+        }
+
         if (scenario === "center" && egoLane === 3 && !laneChangeInProgress) {
           const clearedCenterBarrier = hazards.some(h =>
             h.lane === 2 && current.distance > h.s + 34
@@ -1058,7 +1070,7 @@ export default function RoadSimulation({ destination = "utsa-rec", running, cont
         // Hard safety envelope: never let the ego car pass through a fixed
         // obstacle, even if a lane change has not completed yet.
         const blockingHazard = hazards
-          .filter(h => Math.round(h.lane) === Math.round(current.lane) && h.s >= current.distance)
+          .filter(h => Math.abs((h.lane + (h.lateralOffset ?? 0)) - current.lane) < 0.42 && h.s >= current.distance)
           .sort((a, b) => a.s - b.s)[0];
         if (blockingHazard && blockingHazard.s - current.distance < 8) {
           current.distance = Math.max(current.distance, blockingHazard.s - 8);
