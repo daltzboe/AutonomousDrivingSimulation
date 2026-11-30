@@ -107,6 +107,14 @@ export default function EnvironmentPreviewPage() {
             <label style={{ color: "#91a0af", fontSize: 9 }}>SCENARIO <select value={scenario} onChange={(event) => { setScenario(event.target.value as Scenario); resetSimulation(); }} style={{ display: "block", marginTop: 4, background: "#101a25", color: "#e8eef5", border: "1px solid #405366", borderRadius: 4, padding: "6px" }}><option value="clear">Clear road</option><option value="center">Center obstacle</option><option value="edge">Lane-edge obstacle</option><option value="outside">Outside-lane obstacle</option><option value="multiple">Multiple obstacles</option></select></label>
             <span style={{ color: "#8999a9", font: "9px monospace" }}>{telemetry.mode}</span>
           </div>
+          <div style={{ padding: "10px 15px", borderTop: "1px solid #273747", background: "#0c1620" }}>
+            <div style={{ color: "#82bce8", font: "700 9px monospace", letterSpacing: 1 }}>ACTIVE TEST · {scenario === "center" ? "CENTER-LANE BLOCKAGE" : scenario.toUpperCase() + " SCENARIO"}</div>
+            <p style={{ color: "#b5c5d2", fontSize: 10, lineHeight: 1.55, margin: "5px 0 0" }}>
+              {scenario === "center"
+                ? "A barrier blocks the vehicle's current lane. Expected response: detect the obstruction, check the adjacent lane, merge only when the gap is safe, pass the barrier, then return to the original lane when clear."
+                : "Scenario-specific driving behavior will be added and validated one test at a time."}
+            </p>
+          </div>
         </section>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))", gap: 10, marginTop: 13 }}>
